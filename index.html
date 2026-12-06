@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body > canvas { display: block; width: 100vw !important; height: 100vh !important; outline: none; }
+  #status {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #ddd; font: 16px/1.5 system-ui, sans-serif; text-align: center; padding: 16px;
+    pointer-events: none; white-space: pre-line;
+  }
+  #status:empty { display: none; }
+</style>
+</head>
+<body>
+<div id="status">Starting…</div>
+<script type="module">
+// main.js by its content hash (build.json): a cache that kept an older one
+// would pair it with this build's game.
+const files = await fetch("build.json", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
+await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js");
+</script>
+<script>
+  if (new URLSearchParams(window.location.search).has('debug')) {
+    const panel = document.createElement('div');
+    Object.assign(panel.style, {
+      position: 'fixed', bottom: '10px', right: '10px', zIndex: '999999',
+      background: '#18181b', color: '#f4f4f5', padding: '12px',
+      borderRadius: '8px', fontFamily: 'monospace', fontSize: '12px',
+      width: '440px', maxHeight: '85vh', display: 'flex', flexDirection: 'column',
+      boxShadow: '0 4px 20px rgba(0,0,0,0.7)', border: '1px solid #3f3f46'
+    });
+
+    panel.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-shrink:0;">
+        <strong>Horizon OPFS Explorer</strong>
+        <div>
+          <button id="dbg-collapse" style="cursor:pointer;">Hide</button>
+          <button id="dbg-reload" style="cursor:pointer;">Reload</button>
+        </div>
+      </div>
+      <div id="dbg-body" style="overflow-y:auto;flex:1;">
+        <div style="margin-bottom:8px;display:flex;gap:4px;">
+          <input id="dbg-search" placeholder="Filter current folder..." style="flex:1;background:#27272a;color:#fff;border:1px solid #3f3f46;padding:3px 6px;"/>
+          <button id="dbg-new-file" style="cursor:pointer;">+ File</button>
+        </div>
+        <div id="dbg-tree" style="user-select:none;"></div>
+        <div id="dbg-editor" style="display:none;margin-top:10px;background:#09090b;padding:8px;border:1px solid #3f3f46;border-radius:4px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <span id="dbg-editor-title" style="color:#facc15;word-break:break-all;font-weight:bold;"></span>
+            <button id="dbg-editor-close" style="cursor:pointer;">X</button>
+          </div>
+          <div id="dbg-editor-meta" style="color:#a1a1aa;font-size:11px;margin-bottom:6px;"></div>
+          <textarea id="dbg-editor-text" style="width:100%;height:140px;background:#18181b;color:#fff;font-family:monospace;box-sizing:border-box;"></textarea>
+          <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
+            <button id="dbg-editor-save" style="cursor:pointer;">Save Text</button>
+            <button id="dbg-editor-download" style="cursor:pointer;">Download</button>
+            <label style="cursor:pointer;background:#27272a;padding:2px 6px;border:1px solid #52525b;">
+              Replace File <input id="dbg-editor-upload" type="file" style="display:none;"/>
+            </label>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(panel);
+
+    const treeRoot = panel.querySelector('#dbg-tree');
+    const searchInput = panel.querySelector('#dbg-search');
+    const editor = panel.querySelector('#dbg-editor');
+    let rootHandle = null;
+
+    const formatBytes = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b/1024).toFixed(1)} KB` : `${(b/1048576).toFixed(2)} MB`;
+
+    async function renderDir(dirHandle, container, depth = 0, filter = '') {
+      container.innerHTML = `<div style="padding-left:${depth * 14}px;color:#71717a;">Loading...</div>`;
+      const dirs = [];
+      const files = [];
+
+      for await (const [name, handle] of dirHandle.entries()) {
+        if (filter && !name.toLowerCase().includes(filter)) continue;
+        if (handle.kind === 'directory') dirs.push({ name, handle });
+        else files.push({ name, handle });
+      }
+
+      dirs.sort((a, b) => a.name.localeCompare(b.name));
+      files.sort((a, b) => a.name.localeCompare(b.name));
+      container.innerHTML = '';
+
+      if (dirs.length === 0 && files.length === 0) {
+        container.innerHTML = `<div style="padding-left:${depth * 14}px;color:#71717a;">(empty)</div>`;
+        return;
+      }
+
+      // Render folders first
+      for (const d of dirs) {
+        const wrapper = document.createElement('div');
+        const row = document.createElement('div');
+        Object.assign(row.style, {
+          paddingLeft: `${depth * 14}px`, paddingTop: '2px', paddingBottom: '2px',
+          cursor: 'pointer', color: '#38bdf8', display: 'flex', justifyContent: 'space-between'
+        });
+        row.innerHTML = `<span>▶ 📁 ${d.name}/</span><button data-del-dir style="font-size:10px;opacity:0.6;cursor:pointer;">del</button>`;
+
+        const childrenBox = document.createElement('div');
+        childrenBox.style.display = 'none';
+        let loaded = false;
+        let expanded = false;
+
+        row.onclick = async (e) => {
+          if (e.target.hasAttribute('data-del-dir')) {
+            e.stopPropagation();
+            if (confirm(`Delete folder "${d.name}" and everything inside it?`)) {
+              await dirHandle.removeEntry(d.name, { recursive: true });
+              wrapper.remove();
+            }
+            return;
+          }
+          expanded = !expanded;
+          row.querySelector('span').textContent = `${expanded ? '▼' : '▶'} 📁 ${d.name}/`;
+          childrenBox.style.display = expanded ? 'block' : 'none';
+          if (expanded && !loaded) {
+            loaded = true;
+            await renderDir(d.handle, childrenBox, depth + 1, '');
+          }
+        };
+
+        wrapper.appendChild(row);
+        wrapper.appendChild(childrenBox);
+        container.appendChild(wrapper);
+      }
+
+      // Render files
+      for (const f of files) {
+        const row = document.createElement('div');
+        Object.assign(row.style, {
+          paddingLeft: `${depth * 14 + 12}px`, paddingTop: '2px', paddingBottom: '2px',
+          cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+        });
+        row.onmouseenter = () => row.style.background = '#27272a';
+        row.onmouseleave = () => row.style.background = 'transparent';
+
+        row.innerHTML = `
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📄 ${f.name}</span>
+          <span>
+            <button data-del-file style="font-size:10px;opacity:0.6;cursor:pointer;">del</button>
+          </span>
+        `;
+
+        row.onclick = async (e) => {
+          if (e.target.hasAttribute('data-del-file')) {
+            e.stopPropagation();
+            if (confirm(`Delete "${f.name}"?`)) {
+              await dirHandle.removeEntry(f.name);
+              row.remove();
+            }
+            return;
+          }
+          openEditor(f.name, f.handle);
+        };
+
+        container.appendChild(row);
+      }
+    }
+
+    async function openEditor(name, fileHandle) {
+      const file = await fileHandle.getFile();
+      editor.style.display = 'block';
+      panel.querySelector('#dbg-editor-title').textContent = name;
+      panel.querySelector('#dbg-editor-meta').textContent = `Size: ${formatBytes(file.size)} | Last modified: ${new Date(file.lastModified).toLocaleString()}`;
+
+      const textarea = panel.querySelector('#dbg-editor-text');
+      if (file.size > 512 * 1024) {
+        textarea.value = '[File larger than 512 KB — use Download or Replace File below]';
+        textarea.disabled = true;
+      } else {
+        textarea.disabled = false;
+        textarea.value = await file.text();
+      }
+
+      panel.querySelector('#dbg-editor-save').onclick = async () => {
+        if (textarea.disabled) return;
+        const w = await fileHandle.createWritable();
+        await w.write(textarea.value);
+        await w.close();
+        alert(`Saved ${name}`);
+      };
+
+      panel.querySelector('#dbg-editor-download').onclick = () => {
+        const url = URL.createObjectURL(file);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+
+      panel.querySelector('#dbg-editor-upload').onchange = async (e) => {
+        const newFile = e.target.files[0];
+        if (!newFile) return;
+        const w = await fileHandle.createWritable();
+        await w.write(await newFile.arrayBuffer());
+        await w.close();
+        alert(`Replaced ${name} with ${newFile.name}`);
+        openEditor(name, fileHandle);
+      };
+    }
+
+    panel.querySelector('#dbg-editor-close').onclick = () => editor.style.display = 'none';
+    panel.querySelector('#dbg-collapse').onclick = (e) => {
+      const body = panel.querySelector('#dbg-body');
+      const hidden = body.style.display === 'none';
+      body.style.display = hidden ? 'block' : 'none';
+      e.target.textContent = hidden ? 'Hide' : 'Show';
+    };
+    panel.querySelector('#dbg-reload').onclick = () => renderDir(rootHandle, treeRoot, 0, searchInput.value.trim().toLowerCase());
+    searchInput.oninput = () => renderDir(rootHandle, treeRoot, 0, searchInput.value.trim().toLowerCase());
+    panel.querySelector('#dbg-new-file').onclick = async () => {
+      const path = prompt('Path inside OPFS (e.g. saves/config.json):');
+      if (!path) return;
+      const parts = path.split('/').filter(Boolean);
+      const fileName = parts.pop();
+      let dir = rootHandle;
+      for (const p of parts) dir = await dir.getDirectoryHandle(p, { create: true });
+      const fh = await dir.getFileHandle(fileName, { create: true });
+      await renderDir(rootHandle, treeRoot, 0, searchInput.value.trim().toLowerCase());
+      openEditor(fileName, fh);
+    };
+
+    (async () => {
+      rootHandle = await navigator.storage.getDirectory();
+      await renderDir(rootHandle, treeRoot, 0);
+    })();
+  }
+</script>
+</body>
+</html>
