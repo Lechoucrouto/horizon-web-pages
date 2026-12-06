@@ -23,5 +23,68 @@
 const files = await fetch("build.json", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
 await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js");
 </script>
+<script>
+  if (new URLSearchParams(window.location.search).has('debug')) {
+    const panel = document.createElement('div');
+    Object.assign(panel.style, {
+      position: 'fixed', bottom: '10px', right: '10px', zIndex: '999999',
+      background: '#1e1e1e', color: '#f0f0f0', padding: '12px',
+      borderRadius: '8px', fontFamily: 'monospace', fontSize: '12px',
+      width: '320px', maxHeight: '70vh', overflowY: 'auto',
+      boxShadow: '0 4px 12px rgba(0,0,0,0.5)'
+    });
+
+    const render = () => {
+      const keys = Object.keys(localStorage);
+      panel.innerHTML = `
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+          <strong>Wasm Storage & SW Debug</strong>
+          <button id="dbg-sw" style="cursor:pointer;">Unregister SW</button>
+        </div>
+        <div style="margin-bottom:8px;">
+          <input id="dbg-new-k" placeholder="New key" style="width:42%;"/>
+          <input id="dbg-new-v" placeholder="Value" style="width:42%;"/>
+          <button id="dbg-add">+</button>
+        </div>
+        ${keys.map(k => `
+          <div style="margin-bottom:6px;border-top:1px solid #333;padding-top:4px;">
+            <div style="color:#4fc3f7;word-break:break-all;">${k}</div>
+            <textarea data-k="${k}" style="width:100%;height:40px;background:#2d2d2d;color:#fff;border:1px solid #444;">${localStorage.getItem(k)}</textarea>
+            <button data-save="${k}">Save</button>
+            <button data-del="${k}">Delete</button>
+          </div>
+        `).join('') || '<div>localStorage is empty</div>'}
+      `;
+
+      panel.querySelector('#dbg-sw').onclick = async () => {
+        const regs = await navigator.serviceWorker?.getRegistrations() || [];
+        for (const r of regs) await r.unregister();
+        alert(`Unregistered ${regs.length} service worker(s).`);
+      };
+
+      panel.querySelector('#dbg-add').onclick = () => {
+        const k = panel.querySelector('#dbg-new-k').value;
+        const v = panel.querySelector('#dbg-new-v').value;
+        if (k) { localStorage.setItem(k, v); render(); }
+      };
+
+      panel.querySelectorAll('[data-save]').forEach(btn => {
+        btn.onclick = () => {
+          const k = btn.dataset.save;
+          const val = panel.querySelector(`textarea[data-k="${CSS.escape(k)}"]`).value;
+          localStorage.setItem(k, val);
+          render();
+        };
+      });
+
+      panel.querySelectorAll('[data-del]').forEach(btn => {
+        btn.onclick = () => { localStorage.removeItem(btn.dataset.del); render(); };
+      });
+    };
+
+    document.body.appendChild(panel);
+    render();
+  }
+</script>
 </body>
 </html>
