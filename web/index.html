@@ -44,9 +44,11 @@ await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js")
       </div>
       <div id="dbg-body" style="overflow-y:auto;flex:1;">
         <div style="margin-bottom:8px;display:flex;gap:4px;">
-          <input id="dbg-search" placeholder="Filter current folder..." style="flex:1;background:#27272a;color:#fff;border:1px solid #3f3f46;padding:3px 6px;"/>
+          <input id="dbg-search" placeholder="Filter root..." style="flex:1;background:#27272a;color:#fff;border:1px solid #3f3f46;padding:3px 6px;"/>
+          <button id="dbg-new-folder" style="cursor:pointer;">+ Folder</button>
           <button id="dbg-new-file" style="cursor:pointer;">+ File</button>
         </div>
+        <div style="font-size:10px;color:#a1a1aa;margin-bottom:6px;">Tip: Right-click any folder to add files, subfolders, or upload.</div>
         <div id="dbg-tree" style="user-select:none;"></div>
         <div id="dbg-editor" style="display:none;margin-top:10px;background:#09090b;padding:8px;border:1px solid #3f3f46;border-radius:4px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
@@ -67,12 +69,94 @@ await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js")
     `;
     document.body.appendChild(panel);
 
+    // Custom right-click context menu
+    const ctxMenu = document.createElement('div');
+    Object.assign(ctxMenu.style, {
+      position: 'fixed', zIndex: '1000000', display: 'none',
+      background: '#27272a', color: '#f4f4f5', border: '1px solid #52525b',
+      borderRadius: '6px', padding: '4px 0', fontFamily: 'monospace', fontSize: '12px',
+      boxShadow: '0 4px 12px rgba(0,0,0,0.6)', minWidth: '170px'
+    });
+    document.body.appendChild(ctxMenu);
+
+    // Hidden file picker for uploading files into a specific folder
+    const dirUploader = document.createElement('input');
+    dirUploader.type = 'file';
+    dirUploader.multiple = true;
+    dirUploader.style.display = 'none';
+    document.body.appendChild(dirUploader);
+
+    document.addEventListener('click', () => { ctxMenu.style.display = 'none'; });
+
     const treeRoot = panel.querySelector('#dbg-tree');
     const searchInput = panel.querySelector('#dbg-search');
     const editor = panel.querySelector('#dbg-editor');
     let rootHandle = null;
 
     const formatBytes = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b/1024).toFixed(1)} KB` : `${(b/1048576).toFixed(2)} MB`;
+
+    function openDirContextMenu(x, y, dirHandle, onRefresh) {
+      ctxMenu.innerHTML = '';
+      const actions = [
+        {
+          label: '📁 New Folder',
+          run: async () => {
+            const name = prompt('New folder name:');
+            if (!name) return;
+            await dirHandle.getDirectoryHandle(name.trim(), { create: true });
+            await onRefresh();
+          }
+        },
+        {
+          label: '📄 New File',
+          run: async () => {
+            const name = prompt('New file name:');
+            if (!name) return;
+            const fh = await dirHandle.getFileHandle(name.trim(), { create: true });
+            await onRefresh();
+            openEditor(name.trim(), fh);
+          }
+        },
+        {
+          label: '⬆️ Upload File(s)...',
+          run: () => {
+            dirUploader.value = '';
+            dirUploader.onchange = async (e) => {
+              const files = Array.from(e.target.files || []);
+              if (!files.length) return;
+              for (const f of files) {
+                const fh = await dirHandle.getFileHandle(f.name, { create: true });
+                const w = await fh.createWritable();
+                await w.write(await f.arrayBuffer());
+                await w.close();
+              }
+              await onRefresh();
+            };
+            dirUploader.click();
+          }
+        }
+      ];
+
+      for (const act of actions) {
+        const item = document.createElement('div');
+        item.textContent = act.label;
+        Object.assign(item.style, { padding: '6px 12px', cursor: 'pointer' });
+        item.onmouseenter = () => item.style.background = '#3f3f46';
+        item.onmouseleave = () => item.style.background = 'transparent';
+        item.onclick = async (e) => {
+          e.stopPropagation();
+          ctxMenu.style.display = 'none';
+          await act.run();
+        };
+        ctxMenu.appendChild(item);
+      }
+
+      ctxMenu.style.display = 'block';
+      // Keep menu inside viewport bounds
+      const rect = ctxMenu.getBoundingClientRect();
+      ctxMenu.style.left = `${Math.min(x, window.innerWidth - rect.width - 8)}px`;
+      ctxMenu.style.top = `${Math.min(y, window.innerHeight - rect.height - 8)}px`;
+    }
 
     async function renderDir(dirHandle, container, depth = 0, filter = '') {
       container.innerHTML = `<div style="padding-left:${depth * 14}px;color:#71717a;">Loading...</div>`;
@@ -94,7 +178,6 @@ await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js")
         return;
       }
 
-      // Render folders first
       for (const d of dirs) {
         const wrapper = document.createElement('div');
         const row = document.createElement('div');
@@ -102,12 +185,29 @@ await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js")
           paddingLeft: `${depth * 14}px`, paddingTop: '2px', paddingBottom: '2px',
           cursor: 'pointer', color: '#38bdf8', display: 'flex', justifyContent: 'space-between'
         });
+        row.onmouseenter = () => row.style.background = '#27272a';
+        row.onmouseleave = () => row.style.background = 'transparent';
         row.innerHTML = `<span>▶ 📁 ${d.name}/</span><button data-del-dir style="font-size:10px;opacity:0.6;cursor:pointer;">del</button>`;
 
         const childrenBox = document.createElement('div');
         childrenBox.style.display = 'none';
         let loaded = false;
         let expanded = false;
+
+        const refreshThisDir = async () => {
+          expanded = true;
+          loaded = true;
+          row.querySelector('span').textContent = `▼ 📁 ${d.name}/`;
+          childrenBox.style.display = 'block';
+          await renderDir(d.handle, childrenBox, depth + 1, '');
+        };
+
+        // Right-click handler for directories
+        row.oncontextmenu = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openDirContextMenu(e.clientX, e.clientY, d.handle, refreshThisDir);
+        };
 
         row.onclick = async (e) => {
           if (e.target.hasAttribute('data-del-dir')) {
@@ -132,7 +232,6 @@ await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js")
         container.appendChild(wrapper);
       }
 
-      // Render files
       for (const f of files) {
         const row = document.createElement('div');
         Object.assign(row.style, {
@@ -208,6 +307,8 @@ await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js")
       };
     }
 
+    const refreshRoot = () => renderDir(rootHandle, treeRoot, 0, searchInput.value.trim().toLowerCase());
+
     panel.querySelector('#dbg-editor-close').onclick = () => editor.style.display = 'none';
     panel.querySelector('#dbg-collapse').onclick = (e) => {
       const body = panel.querySelector('#dbg-body');
@@ -215,8 +316,16 @@ await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js")
       body.style.display = hidden ? 'block' : 'none';
       e.target.textContent = hidden ? 'Hide' : 'Show';
     };
-    panel.querySelector('#dbg-reload').onclick = () => renderDir(rootHandle, treeRoot, 0, searchInput.value.trim().toLowerCase());
-    searchInput.oninput = () => renderDir(rootHandle, treeRoot, 0, searchInput.value.trim().toLowerCase());
+    panel.querySelector('#dbg-reload').onclick = refreshRoot;
+    searchInput.oninput = refreshRoot;
+
+    panel.querySelector('#dbg-new-folder').onclick = async () => {
+      const name = prompt('New root folder name:');
+      if (!name) return;
+      await rootHandle.getDirectoryHandle(name.trim(), { create: true });
+      await refreshRoot();
+    };
+
     panel.querySelector('#dbg-new-file').onclick = async () => {
       const path = prompt('Path inside OPFS (e.g. saves/config.json):');
       if (!path) return;
@@ -225,13 +334,13 @@ await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js")
       let dir = rootHandle;
       for (const p of parts) dir = await dir.getDirectoryHandle(p, { create: true });
       const fh = await dir.getFileHandle(fileName, { create: true });
-      await renderDir(rootHandle, treeRoot, 0, searchInput.value.trim().toLowerCase());
+      await refreshRoot();
       openEditor(fileName, fh);
     };
 
     (async () => {
       rootHandle = await navigator.storage.getDirectory();
-      await renderDir(rootHandle, treeRoot, 0);
+      await refreshRoot();
     })();
   }
 </script>
