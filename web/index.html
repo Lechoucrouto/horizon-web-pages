@@ -28,59 +28,144 @@ await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js")
     const panel = document.createElement('div');
     Object.assign(panel.style, {
       position: 'fixed', bottom: '10px', right: '10px', zIndex: '999999',
-      background: '#1e1e1e', color: '#f0f0f0', padding: '12px',
+      background: '#18181b', color: '#f4f4f5', padding: '12px',
       borderRadius: '8px', fontFamily: 'monospace', fontSize: '12px',
-      width: '320px', maxHeight: '70vh', overflowY: 'auto',
-      boxShadow: '0 4px 12px rgba(0,0,0,0.5)'
+      width: '380px', maxHeight: '80vh', overflowY: 'auto',
+      boxShadow: '0 4px 16px rgba(0,0,0,0.6)', border: '1px solid #3f3f46'
     });
 
-    const render = () => {
-      const keys = Object.keys(localStorage);
+    async function listOPFS(dir, prefix = '') {
+      let results = [];
+      for await (const [name, handle] of dir.entries()) {
+        const path = prefix ? `${prefix}/${name}` : name;
+        if (handle.kind === 'file') {
+          const file = await handle.getFile();
+          results.push({ path, size: file.size, handle });
+        } else if (handle.kind === 'directory') {
+          results = results.concat(await listOPFS(handle, path));
+        }
+      }
+      return results;
+    }
+
+    async function render() {
+      panel.innerHTML = '<div>Scanning OPFS, IndexedDB, and Cache Storage...</div>';
+
+      // 1. Scan OPFS
+      let opfsFiles = [];
+      try {
+        const root = await navigator.storage.getDirectory();
+        opfsFiles = await listOPFS(root);
+      } catch (e) { console.warn('OPFS error:', e); }
+
+      // 2. Scan IndexedDB
+      let idbList = [];
+      try {
+        if (indexedDB.databases) idbList = await indexedDB.databases();
+      } catch (e) { console.warn('IDB error:', e); }
+
+      // 3. Scan Cache Storage
+      let cacheKeys = [];
+      try {
+        const names = await caches.keys();
+        for (const name of names) {
+          const cache = await caches.open(name);
+          const reqs = await cache.keys();
+          cacheKeys.push({ name, urls: reqs.map(r => new URL(r.url).pathname) });
+        }
+      } catch (e) { console.warn('Cache error:', e); }
+
       panel.innerHTML = `
-        <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
-          <strong>Wasm Storage & SW Debug</strong>
-          <button id="dbg-sw" style="cursor:pointer;">Unregister SW</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong>Horizon Storage Inspector</strong>
+          <button id="dbg-refresh" style="cursor:pointer;">Refresh</button>
         </div>
-        <div style="margin-bottom:8px;">
-          <input id="dbg-new-k" placeholder="New key" style="width:42%;"/>
-          <input id="dbg-new-v" placeholder="Value" style="width:42%;"/>
-          <button id="dbg-add">+</button>
-        </div>
-        ${keys.map(k => `
-          <div style="margin-bottom:6px;border-top:1px solid #333;padding-top:4px;">
-            <div style="color:#4fc3f7;word-break:break-all;">${k}</div>
-            <textarea data-k="${k}" style="width:100%;height:40px;background:#2d2d2d;color:#fff;border:1px solid #444;">${localStorage.getItem(k)}</textarea>
-            <button data-save="${k}">Save</button>
-            <button data-del="${k}">Delete</button>
+
+        <div style="color:#38bdf8;font-weight:bold;margin-top:8px;">OPFS Files (${opfsFiles.length})</div>
+        ${opfsFiles.map((f, i) => `
+          <div style="border-top:1px solid #27272a;padding:4px 0;">
+            <div style="word-break:break-all;">${f.path} <span style="color:#a1a1aa;">(${f.size} B)</span></div>
+            <button data-opfs-edit="${i}">Edit/View</button>
+            <button data-opfs-del="${i}">Delete</button>
           </div>
-        `).join('') || '<div>localStorage is empty</div>'}
+        `).join('') || '<div style="color:#71717a;">No OPFS files</div>'}
+
+        <div id="dbg-editor" style="display:none;margin-top:8px;background:#09090b;padding:6px;border:1px solid #3f3f46;">
+          <div id="dbg-editor-title" style="color:#facc15;margin-bottom:4px;"></div>
+          <textarea id="dbg-editor-text" style="width:100%;height:120px;background:#18181b;color:#fff;font-family:monospace;"></textarea>
+          <button id="dbg-editor-save">Save File</button>
+          <button id="dbg-editor-close">Close</button>
+        </div>
+
+        <div style="color:#4ade80;font-weight:bold;margin-top:10px;">IndexedDB Databases (${idbList.length})</div>
+        ${idbList.map(db => `
+          <div style="border-top:1px solid #27272a;padding:4px 0;">
+            <span>${db.name} (v${db.version})</span>
+            <button data-idb-inspect="${db.name}">Inspect</button>
+          </div>
+        `).join('') || '<div style="color:#71717a;">No IndexedDB databases</div>'}
+        <pre id="dbg-idb-out" style="white-space:pre-wrap;word-break:break-all;background:#09090b;padding:4px;display:none;"></pre>
+
+        <div style="color:#c084fc;font-weight:bold;margin-top:10px;">Cache Storage (${cacheKeys.length})</div>
+        ${cacheKeys.map(c => `
+          <div style="border-top:1px solid #27272a;padding:4px 0;">
+            <div><strong>${c.name}</strong> (${c.urls.length} cached files)</div>
+            <div style="font-size:10px;color:#a1a1aa;max-height:60px;overflow-y:auto;">${c.urls.join('<br>')}</div>
+          </div>
+        `).join('') || '<div style="color:#71717a;">No caches</div>'}
       `;
 
-      panel.querySelector('#dbg-sw').onclick = async () => {
-        const regs = await navigator.serviceWorker?.getRegistrations() || [];
-        for (const r of regs) await r.unregister();
-        alert(`Unregistered ${regs.length} service worker(s).`);
+      panel.querySelector('#dbg-refresh').onclick = render;
+
+      // OPFS Edit
+      panel.querySelectorAll('[data-opfs-edit]').forEach(btn => {
+        btn.onclick = async () => {
+          const item = opfsFiles[btn.dataset.opfsEdit];
+          const file = await item.handle.getFile();
+          const text = await file.text();
+          panel.querySelector('#dbg-editor').style.display = 'block';
+          panel.querySelector('#dbg-editor-title').textContent = item.path;
+          panel.querySelector('#dbg-editor-text').value = text;
+          panel.querySelector('#dbg-editor-save').onclick = async () => {
+            const writable = await item.handle.createWritable();
+            await writable.write(panel.querySelector('#dbg-editor-text').value);
+            await writable.close();
+            alert('Saved ' + item.path);
+            render();
+          };
+        };
+      });
+
+      panel.querySelector('#dbg-editor-close').onclick = () => {
+        panel.querySelector('#dbg-editor').style.display = 'none';
       };
 
-      panel.querySelector('#dbg-add').onclick = () => {
-        const k = panel.querySelector('#dbg-new-k').value;
-        const v = panel.querySelector('#dbg-new-v').value;
-        if (k) { localStorage.setItem(k, v); render(); }
-      };
-
-      panel.querySelectorAll('[data-save]').forEach(btn => {
-        btn.onclick = () => {
-          const k = btn.dataset.save;
-          const val = panel.querySelector(`textarea[data-k="${CSS.escape(k)}"]`).value;
-          localStorage.setItem(k, val);
+      // OPFS Delete
+      panel.querySelectorAll('[data-opfs-del]').forEach(btn => {
+        btn.onclick = async () => {
+          const item = opfsFiles[btn.dataset.opfsDel];
+          const parts = item.path.split('/');
+          const fileName = parts.pop();
+          let dir = await navigator.storage.getDirectory();
+          for (const p of parts) dir = await dir.getDirectoryHandle(p);
+          await dir.removeEntry(fileName);
           render();
         };
       });
 
-      panel.querySelectorAll('[data-del]').forEach(btn => {
-        btn.onclick = () => { localStorage.removeItem(btn.dataset.del); render(); };
+      // IndexedDB Inspect
+      panel.querySelectorAll('[data-idb-inspect]').forEach(btn => {
+        btn.onclick = () => {
+          const req = indexedDB.open(btn.dataset.idbInspect);
+          req.onsuccess = () => {
+            const db = req.result;
+            const out = panel.querySelector('#dbg-idb-out');
+            out.style.display = 'block';
+            out.textContent = `Stores in ${db.name}: ` + Array.from(db.objectStoreNames).join(', ');
+          };
+        };
       });
-    };
+    }
 
     document.body.appendChild(panel);
     render();
