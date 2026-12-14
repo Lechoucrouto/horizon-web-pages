@@ -52,12 +52,17 @@ jobs:
             cargo install wasm-bindgen-cli --version 0.2.129 --force
           fi
 
+      - name: Cache prepared client resources
+        uses: actions/cache@v4
+        with:
+          path: .local/horizon-client
+          key: ${{ runner.os }}-horizon-resources-26.3
+
       - name: Prepare client resources
         run: |
-          # Replace or adjust this step to match how your repo prepares .local/horizon-client/26.3
-          # (e.g., cargo run --bin horizon-prepare --release)
-          mkdir -p .local/horizon-client/26.3
-          cargo run --bin horizon-prepare --release || true
+          if [ ! -d ".local/horizon-client/26.3" ] || [ -z "$(ls -A .local/horizon-client/26.3)" ]; then
+            cargo run --release --locked -p horizon-prepare --bin horizon-prepare
+          fi
 
       - name: Build and package Horizon Web
         run: |
