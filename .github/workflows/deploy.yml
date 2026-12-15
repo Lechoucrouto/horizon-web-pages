@@ -1,4 +1,4 @@
-name: Build and Deploy Horizon Web to GitHub Pages
+name: Build WASM and Deploy to GitHub Pages
 
 on:
   push:
@@ -18,8 +18,16 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout web source branch
         uses: actions/checkout@v4
+        with:
+          path: src
+
+      - name: Checkout existing gh-pages assets
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: dist
 
       - name: Install system dependencies (binaryen)
         run: |
@@ -41,8 +49,8 @@ jobs:
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
-            target/
-          key: ${{ runner.os }}-cargo-web-${{ hashFiles('**/Cargo.lock') }}
+            src/target/
+          key: ${{ runner.os }}-cargo-web-${{ hashFiles('src/**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-web-
 
@@ -52,30 +60,50 @@ jobs:
             cargo install wasm-bindgen-cli --version 0.2.129 --force
           fi
 
-      - name: Cache prepared client resources
-        uses: actions/cache@v4
-        with:
-          path: .local/horizon-client
-          key: ${{ runner.os }}-horizon-resources-26.3
-
-      - name: Prepare client resources
+      - name: Compile WebAssembly (pkg/)
+        working-directory: src
         run: |
-          if [ ! -d ".local/horizon-client/26.3" ] || [ -z "$(ls -A .local/horizon-client/26.3)" ]; then
-            cargo run --release --locked -p horizon-prepare --bin horizon-prepare
+          cargo build --release --locked --target wasm32-unknown-unknown -p horizon-client-lib \
+            -Z build-std=panic_abort,std
+          mkdir -p pkg
+          wasm-bindgen --target web --out-dir pkg \
+            target/wasm32-unknown-unknown/release/horizon_client_lib.wasm
+          if command -v wasm-opt &> /dev/null; then
+            wasm-opt -O3 --enable-bulk-memory --enable-threads --enable-simd \
+              pkg/horizon_client_lib_bg.wasm -o pkg/horizon_client_lib_bg.wasm
           fi
 
-      - name: Build and package Horizon Web
+      - name: Update pkg/ in dist/ and refresh build.json hashes
         run: |
-          chmod +x web/build.sh web/package.py
-          python3 web/package.py
+          rm -rf dist/pkg
+          cp -r src/pkg dist/pkg
+          # Rename output files if web/build.sh names them horizon-client instead of horizon_client_lib
+          if [ -f dist/pkg/horizon_client_lib.js ]; then
+            sed -i 's/horizon_client_lib_bg\.wasm/horizon-client_bg.wasm/g' dist/pkg/horizon_client_lib.js
+            mv dist/pkg/horizon_client_lib.js dist/pkg/horizon-client.js
+            mv dist/pkg/horizon_client_lib_bg.wasm dist/pkg/horizon-client_bg.wasm
+          fi
+          # Update hashes in dist/build.json so the service worker loads the new WASM
+          python3 -c '
+          import hashlib, json, pathlib
+          dist = pathlib.Path("dist")
+          bj_path = dist / "build.json"
+          if bj_path.exists():
+              data = json.loads(bj_path.read_text())
+              for k, rel in list(data.items()):
+                  p = dist / k
+                  if p.is_file():
+                      data[k] = hashlib.sha256(p.read_bytes()).hexdigest()[:12]
+              bj_path.write_text(json.dumps(data, indent=2))
+          '
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload artifact to GitHub Pages
+      - name: Upload dist/ artifact to GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:
-          path: web/out/horizon-web
+          path: dist
 
   deploy:
     environment:
