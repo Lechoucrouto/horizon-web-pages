@@ -108,6 +108,9 @@ export function horizon_fetch_sync(url) {
             len: u64,
             pack: Option<Arc<str>>,
         },
+        /// Another file's key, read through ([`link_read_only`]). It never
+        /// names another link.
+        Link(Arc<str>),
     }
 
     #[derive(Default)]
@@ -121,7 +124,7 @@ export function horizon_fetch_sync(url) {
     /// Scratch files and the prepared resources aren't the player's: they stay
     /// out of the browser's storage.
     fn persisted(key: &str) -> bool {
-        !["/tmp", "/.local"]
+        !["/tmp", "/.local", "/.horizon-cache"]
             .iter()
             .any(|root| key == *root || key.starts_with(&format!("{root}/")))
     }
@@ -150,6 +153,8 @@ export function horizon_fetch_sync(url) {
     /// Fetches a manifest file before it is read, without holding the
     /// filesystem's lock: another thread's reads go on during the request.
     fn prefetch(key: &str) {
+        let key = vfs().resolve(key);
+        let key = key.as_str();
         let pack = match vfs().nodes.get(key) {
             Some(Node::Remote {
                 pack: Some(pack), ..
@@ -290,6 +295,8 @@ export function horizon_fetch_sync(url) {
         }
         /// The file's bytes, fetching a manifest file the first time.
         fn data(&mut self, key: &str, path: &Path) -> io::Result<&mut Vec<u8>> {
+            let key = self.resolve(key);
+            let key = key.as_str();
             match self.nodes.get(key) {
                 None => return Err(not_found(path)),
                 Some(Node::Dir) => {
@@ -312,10 +319,18 @@ export function horizon_fetch_sync(url) {
                     );
                 }
                 Some(Node::File { .. }) => {}
+                Some(Node::Link(_)) => return Err(not_found(path)),
             }
             match self.nodes.get_mut(key) {
                 Some(Node::File { data, .. }) => Ok(data),
                 _ => unreachable!(),
+            }
+        }
+        /// The key a read of `key` goes to.
+        fn resolve(&self, key: &str) -> String {
+            match self.nodes.get(key) {
+                Some(Node::Link(target)) => target.to_string(),
+                _ => key.to_owned(),
             }
         }
         fn children(&self, key: &str) -> Vec<String> {
@@ -454,7 +469,7 @@ export function horizon_fetch_sync(url) {
                 let change = match vfs.nodes.get(&key) {
                     Some(Node::File { data, .. }) => Change::File(data.clone()),
                     Some(Node::Dir) => Change::Dir { clear },
-                    Some(Node::Remote { .. }) | None => Change::Gone,
+                    Some(Node::Remote { .. } | Node::Link(_)) | None => Change::Gone,
                 };
                 (key, change)
             })
@@ -472,7 +487,7 @@ export function horizon_fetch_sync(url) {
     pub fn is_file(path: impl AsRef<Path>) -> bool {
         matches!(
             vfs().nodes.get(&key(path.as_ref())),
-            Some(Node::File { .. } | Node::Remote { .. })
+            Some(Node::File { .. } | Node::Remote { .. } | Node::Link(_))
         )
     }
 
@@ -517,7 +532,7 @@ export function horizon_fetch_sync(url) {
         let mut vfs = vfs();
         if matches!(
             vfs.nodes.get(&k),
-            Some(Node::File { .. } | Node::Remote { .. })
+            Some(Node::File { .. } | Node::Remote { .. } | Node::Link(_))
         ) {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
@@ -554,7 +569,7 @@ export function horizon_fetch_sync(url) {
         let k = key(path);
         let mut vfs = vfs();
         match vfs.nodes.get(&k) {
-            Some(Node::File { .. } | Node::Remote { .. }) => {
+            Some(Node::File { .. } | Node::Remote { .. } | Node::Link(_)) => {
                 vfs.nodes.remove(&k);
                 vfs.touch(&k, false);
                 Ok(())
@@ -654,10 +669,42 @@ export function horizon_fetch_sync(url) {
         copy(original, link).map(|_| ())
     }
 
+    /// Makes `link` read `original`'s bytes without copying or fetching them.
+    /// Opening the link for writing gives it its own copy first.
+    pub fn link_read_only(original: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
+        let (original, link) = (original.as_ref(), link.as_ref());
+        let link_key = key(link);
+        let mut vfs = vfs();
+        let target = vfs.resolve(&key(original));
+        if !matches!(
+            vfs.nodes.get(&target),
+            Some(Node::File { .. } | Node::Remote { .. })
+        ) {
+            return Err(not_found(original));
+        }
+        if vfs.nodes.contains_key(&link_key) {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "already exists",
+            ));
+        }
+        if !matches!(
+            parent_key(&link_key).and_then(|p| vfs.nodes.get(p)),
+            Some(Node::Dir)
+        ) {
+            return Err(not_found(link));
+        }
+        vfs.touch(&link_key, false);
+        vfs.nodes.insert(link_key, Node::Link(target.into()));
+        Ok(())
+    }
+
     pub fn metadata(path: impl AsRef<Path>) -> io::Result<Metadata> {
         let path = path.as_ref();
-        match vfs().nodes.get(&key(path)) {
-            None => Err(not_found(path)),
+        let vfs = vfs();
+        let resolved = vfs.resolve(&key(path));
+        match vfs.nodes.get(&resolved) {
+            None | Some(Node::Link(_)) => Err(not_found(path)),
             Some(Node::Dir) => Ok(Metadata {
                 dir: true,
                 len: 0,
@@ -891,6 +938,21 @@ export function horizon_fetch_sync(url) {
                     k.clone(),
                     Node::File {
                         data: Vec::new(),
+                        modified: SystemTime::now(),
+                    },
+                );
+            }
+            // A link gets its own bytes before anything can write to them.
+            if (self.write || self.append) && matches!(vfs.nodes.get(&k), Some(Node::Link(_))) {
+                let data = if self.truncate {
+                    Vec::new()
+                } else {
+                    vfs.data(&k, path)?.clone()
+                };
+                vfs.nodes.insert(
+                    k.clone(),
+                    Node::File {
+                        data,
                         modified: SystemTime::now(),
                     },
                 );

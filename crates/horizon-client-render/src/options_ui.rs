@@ -4285,6 +4285,7 @@ impl OptionsUi {
                     self.pack_infos.clone(),
                     &self.pack_selection,
                 );
+                screen.upload_button = cfg!(target_arch = "wasm32") && self.data_pack_dir.is_none();
                 screen.browsing_allowed = self.pack_browser;
                 screen.changed = std::mem::take(&mut self.pack_reselected);
                 self.pack_screen = Some(screen);

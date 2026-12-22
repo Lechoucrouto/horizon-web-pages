@@ -37,6 +37,36 @@ pub fn open_folder(dir: &Path) {
         log::warn!("Horizon: could not open {}: {e}", dir.display());
     }
 }
+/// The browser's stand-in for Open Pack Folder. It has to run during the
+/// click, or the browser refuses to open the file chooser.
+#[cfg(target_arch = "wasm32")]
+pub fn pick_pack() {
+    horizon_os::web::pick_file("resourcepack", ".zip");
+}
+/// Imports the zip the player chose, once the browser has handed it over.
+pub(super) fn poll_uploaded_pack(
+    ui: &mut horizon_client::options_ui::OptionsUi,
+    vanilla: &Path,
+    server: &[Pack],
+) {
+    #[cfg(target_arch = "wasm32")]
+    if ui.resource_packs_open()
+        && let Some((name, bytes)) = horizon_os::web::take_picked_named("resourcepack")
+        && let Some(name) = Path::new(&name).file_name()
+    {
+        // `/tmp` isn't saved by the browser; the imported copy is.
+        let dir = Path::new("/tmp/uploaded-packs");
+        let path = dir.join(name);
+        match horizon_os::fs::create_dir_all(dir).and_then(|()| horizon_os::fs::write(&path, bytes))
+        {
+            Ok(()) => import_resource_packs(ui, vanilla, server, std::slice::from_ref(&path)),
+            Err(error) => log::warn!("Horizon: could not take the uploaded pack: {error}"),
+        }
+        let _ = horizon_os::fs::remove_file(&path);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = (ui, vanilla, server);
+}
 /// `Blaze3D.openUri`: the system browser on the link.
 pub fn open_uri(uri: &str) {
     if let Err(error) = horizon_client::desktop::open_uri(uri) {

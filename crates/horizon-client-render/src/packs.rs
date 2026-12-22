@@ -918,6 +918,11 @@ fn link(target: &Path, at: &Path) -> io::Result<()> {
         // the same view without writing the 639 MB prepared root again, which was
         // 33 s of a cold Windows launch with a pack on. Another volume (or a
         // filesystem without hardlinks) still copies.
+        // The browser's filesystem is in memory, where a hard link is a copy
+        // that also fetches the file: link without reading it.
+        #[cfg(target_arch = "wasm32")]
+        return fs::link_read_only(target, at);
+        #[cfg(not(target_arch = "wasm32"))]
         fs::hard_link(target, at).or_else(|_| fs::copy(target, at).map(|_| ()))
     }
 }

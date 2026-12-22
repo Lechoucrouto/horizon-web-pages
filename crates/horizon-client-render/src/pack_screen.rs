@@ -369,6 +369,8 @@ pub struct PackScreen {
     browser_icons: Vec<String>,
     /// Whether that button is drawn at all.
     pub browsing_allowed: bool,
+    /// The folder button reads "Upload Pack": a browser has no folder to open.
+    pub upload_button: bool,
     /// The packs with Polytone options (#11486): their cards carry an options button.
     pub with_options: std::collections::BTreeSet<String>,
     /// The browser's own search box, separate from the one that filters the
@@ -505,6 +507,7 @@ impl PackScreen {
             confirm: None,
             browser: None,
             browsing_allowed: false,
+            upload_button: false,
             with_options: Default::default(),
             backdrop: Backdrop::None,
             browser_icons: Vec::new(),
@@ -1111,7 +1114,14 @@ impl PackScreen {
             m,
             mouse,
             now_ms,
-            [&tr("pack.openFolder"), &tr("gui.done")],
+            [
+                &if self.upload_button {
+                    Text::literal("Upload Pack")
+                } else {
+                    tr("pack.openFolder")
+                },
+                &tr("gui.done"),
+            ],
         );
         self.draw_browser(&mut out, m, mouse, now_ms);
         out

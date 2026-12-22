@@ -178,6 +178,8 @@ impl Game<'_> {
         }
     }
     pub(super) fn draw_options(&mut self, batch: &mut HudBatch) {
+        let vanilla = self.vanilla_root();
+        super::packs::poll_uploaded_pack(&mut self.ui.options, &vanilla, &self.server_packs.active);
         self.watch_pack_folder();
         let context = self.controller_settings_context();
         let mut ui = std::mem::take(&mut self.ui.options);
@@ -419,9 +421,14 @@ impl Game<'_> {
                     self.reload_packs();
                 }
                 Event::OpenPackFolder => {
-                    let dir = super::packs::packs_dir();
-                    let _ = horizon_os::fs::create_dir_all(&dir);
-                    super::packs::open_folder(&dir);
+                    #[cfg(target_arch = "wasm32")]
+                    super::packs::pick_pack();
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let dir = super::packs::packs_dir();
+                        let _ = horizon_os::fs::create_dir_all(&dir);
+                        super::packs::open_folder(&dir);
+                    }
                 }
                 Event::ImportPacks(paths) => {
                     let vanilla = self.vanilla_root();
@@ -770,8 +777,6 @@ impl Game<'_> {
     }
 }
 
-
-
 /// The named device can be a connected pad that has not driven the game yet.
 fn detected_controller_style(
     device: Option<&horizon_client::controller_ui::Device>,
@@ -806,7 +811,6 @@ fn windowed_again(w: &winit::window::Window) {
         ));
     }
 }
-
 
 #[cfg(test)]
 mod controller_context_tests {
