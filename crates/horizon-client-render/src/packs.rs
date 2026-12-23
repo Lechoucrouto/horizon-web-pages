@@ -462,7 +462,10 @@ impl Pack {
 fn read_meta(source: &Source) -> Option<serde_json::Value> {
     let bytes = match source {
         Source::Dir(d) => fs::read(d.join("pack.mcmeta")).ok()?,
-        Source::Zip(z) => Zip::open(z).ok()?.read("pack.mcmeta").ok()?,
+        Source::Zip(z) => Zip::open(z)
+            .and_then(|zip| zip.read("pack.mcmeta"))
+            .inspect_err(|e| log::warn!("Horizon: skipping pack {}: {e}", z.display()))
+            .ok()?,
     };
     parse_meta(&bytes)
 }
