@@ -1446,6 +1446,8 @@ pub enum Event {
     /// Create World's Data Packs screen closed with a new selection.
     DataPacks(Vec<String>),
     OpenPackFolder,
+    /// Delete this uploaded pack (its id).
+    DeletePack(String),
     /// Data Packs' Open Pack Folder: create the folder if needed and open it.
     OpenDataPackFolder(std::path::PathBuf),
     OpenModFolder,
@@ -3807,6 +3809,7 @@ impl OptionsUi {
                     Some(dir) => Event::OpenDataPackFolder(dir.clone()),
                     None => Event::OpenPackFolder,
                 }),
+                crate::pack_screen::Action::Delete(id) => events.push(Event::DeletePack(id)),
                 crate::pack_screen::Action::Done => events.extend(self.back(s)),
                 crate::pack_screen::Action::BrowsePick(i) => {
                     events.push(Event::DownloadPack(i));

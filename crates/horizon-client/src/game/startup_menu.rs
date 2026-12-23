@@ -586,6 +586,9 @@ impl Loading {
                     self.menu.options.pack_configs = packs::pack_configs(&self.vanilla_root);
                     self.menu.reload_packs = true;
                 }
+                Event::DeletePack(id) => {
+                    packs::delete_pack(&mut self.menu.options, &self.vanilla_root, &[], &id);
+                }
                 Event::OpenPackFolder => {
                     #[cfg(target_arch = "wasm32")]
                     packs::pick_pack();

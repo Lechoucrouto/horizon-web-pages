@@ -420,6 +420,11 @@ impl Game<'_> {
                     self.ui.options.pack_configs = super::packs::pack_configs(&self.vanilla_root());
                     self.reload_packs();
                 }
+                Event::DeletePack(id) => {
+                    let vanilla = self.vanilla_root();
+                    let server = &self.server_packs.active;
+                    super::packs::delete_pack(&mut self.ui.options, &vanilla, server, &id);
+                }
                 Event::OpenPackFolder => {
                     #[cfg(target_arch = "wasm32")]
                     super::packs::pick_pack();

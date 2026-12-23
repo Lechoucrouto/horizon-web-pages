@@ -67,6 +67,25 @@ pub(super) fn poll_uploaded_pack(
     #[cfg(not(target_arch = "wasm32"))]
     let _ = (ui, vanilla, server);
 }
+/// Removes an uploaded pack's file and lists what is left.
+pub(super) fn delete_pack(
+    ui: &mut horizon_client::options_ui::OptionsUi,
+    vanilla: &Path,
+    server: &[Pack],
+    id: &str,
+) {
+    // A `file/` id names one entry of the packs folder, never a path.
+    let Some(name) = id
+        .strip_prefix("file/")
+        .filter(|n| Path::new(n).file_name() == Some(n.as_ref()))
+    else {
+        return;
+    };
+    if let Err(error) = horizon_os::fs::remove_file(packs_dir().join(name)) {
+        log::warn!("Horizon: could not delete resource pack {name}: {error}");
+    }
+    ui.update_pack_infos(pack_infos(vanilla, server));
+}
 /// `Blaze3D.openUri`: the system browser on the link.
 pub fn open_uri(uri: &str) {
     if let Err(error) = horizon_client::desktop::open_uri(uri) {

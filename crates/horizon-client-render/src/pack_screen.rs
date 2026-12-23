@@ -14,6 +14,9 @@ use crate::{
 };
 use std::{collections::HashMap, sync::Arc};
 
+/// The width of the browser build's Delete Pack button, top left.
+const DELETE_WIDTH: i32 = 80;
+
 /// `PackCompatibility`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Compat {
@@ -308,6 +311,7 @@ enum Focus {
 enum ConfirmAction {
     Select(String),
     Import(Vec<std::path::PathBuf>),
+    Delete(String),
 }
 
 /// The open `ConfirmScreen` for an incompatible pack or dropped files.
@@ -333,6 +337,8 @@ pub enum Action {
     /// Horizon's own: a Modrinth hit the player picked, to download into the
     /// packs folder. The screen does not know where that is.
     BrowsePick(usize),
+    /// The player confirmed deleting this uploaded pack (its id).
+    Delete(String),
 }
 
 /// The pack screen and its state.
@@ -371,6 +377,8 @@ pub struct PackScreen {
     pub browsing_allowed: bool,
     /// The folder button reads "Upload Pack": a browser has no folder to open.
     pub upload_button: bool,
+    /// The next click on an uploaded pack asks to delete it.
+    delete_mode: bool,
     /// The packs with Polytone options (#11486): their cards carry an options button.
     pub with_options: std::collections::BTreeSet<String>,
     /// The browser's own search box, separate from the one that filters the
@@ -508,6 +516,7 @@ impl PackScreen {
             browser: None,
             browsing_allowed: false,
             upload_button: false,
+            delete_mode: false,
             with_options: Default::default(),
             backdrop: Backdrop::None,
             browser_icons: Vec::new(),
@@ -679,6 +688,10 @@ impl PackScreen {
         if let Some(action) = self.browser_click(m, x, y) {
             return action;
         }
+        if self.upload_button && d::inside((x as i32, y as i32), 4, 4, DELETE_WIDTH, 20) {
+            self.delete_mode = !self.delete_mode;
+            return Action::None;
+        }
         if self.search.contains(x, y) {
             self.search.click(m, x, false, false);
             self.set_focus(Focus::Search);
@@ -707,6 +720,16 @@ impl PackScreen {
                 && d::inside((x as i32, y as i32), bx, by, OPTIONS_SIZE, OPTIONS_SIZE)
             {
                 return Action::Options(id);
+            }
+            // Only the player's own packs can go, not the built-in ones.
+            if self.delete_mode
+                && let Some(i) = hit
+                && let Row::Pack(id) = l.entries[i].row.clone()
+            {
+                if id.starts_with("file/") {
+                    self.open_delete_confirm(&id);
+                }
+                return Action::None;
             }
             let mut took = false;
             if let Some(i) = hit {
@@ -811,6 +834,17 @@ impl PackScreen {
             message: tr(&format!("pack.incompatible.confirm.{}", compat.key())),
         });
     }
+    fn open_delete_confirm(&mut self, id: &str) {
+        self.set_focus(Focus::None);
+        for l in &mut self.lists {
+            l.focused = false;
+        }
+        self.confirm = Some(Confirm {
+            action: ConfirmAction::Delete(id.to_owned()),
+            title: Text::literal("Delete this resource pack?"),
+            message: Text::literal(id.trim_start_matches("file/").to_owned()),
+        });
+    }
     /// Winit delivers one event per path; collect a multi-file drop in one confirmation.
     pub fn drop_file(&mut self, path: std::path::PathBuf) {
         if matches!(
@@ -882,6 +916,16 @@ impl PackScreen {
                 if i == 0 {
                     match c.action {
                         ConfirmAction::Import(paths) => return Action::Import(paths),
+                        ConfirmAction::Delete(id) => {
+                            self.delete_mode = false;
+                            // Deselect it first, so the game stops applying it.
+                            if let Some(index) = self.model_index(1, &id) {
+                                self.model.activate(true, index, true);
+                                self.changed = true;
+                                self.populate(None);
+                            }
+                            return Action::Delete(id);
+                        }
                         ConfirmAction::Select(id) => {
                             if let Some(index) = self.model_index(0, &id) {
                                 self.model.activate(false, index, true);
@@ -1097,7 +1141,11 @@ impl PackScreen {
         d::string_widget(
             &mut out,
             m,
-            &tr("pack.dropInfo").with_color(d::GRAY),
+            &if self.delete_mode {
+                Text::literal("Click a pack to delete it").with_color(d::GRAY)
+            } else {
+                tr("pack.dropInfo").with_color(d::GRAY)
+            },
             dx,
             dy,
             0,
@@ -1123,6 +1171,27 @@ impl PackScreen {
                 &tr("gui.done"),
             ],
         );
+        if self.upload_button {
+            let hover = d::inside(mouse, 4, 4, DELETE_WIDTH, 20);
+            crate::widgets::widget_cursor(hover, true);
+            let label = if self.delete_mode {
+                Text::literal("Cancel")
+            } else {
+                Text::literal("Delete Pack")
+            };
+            d::button(
+                &mut out,
+                m,
+                &label,
+                4,
+                4,
+                DELETE_WIDTH,
+                20,
+                true,
+                hover,
+                now_ms,
+            );
+        }
         self.draw_browser(&mut out, m, mouse, now_ms);
         out
     }
@@ -1579,7 +1648,8 @@ impl PackScreen {
                     n.hint = Some(tr("pack.folderInfo").plain());
                 });
             }
-            if i == 0 && hover {
+            // "Place pack files here" says nothing true of an upload.
+            if i == 0 && hover && !self.upload_button {
                 d::tooltip(out, m, &tr("pack.folderInfo"), mouse);
             }
         }
