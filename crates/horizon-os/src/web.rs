@@ -57,6 +57,16 @@ export function horizon_clipboard_set(text) {
     clipboardText = text;
     if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
 }
+// Ctrl+W closes the tab, and a page may only claim it in fullscreen that the
+// page itself asked for, with the Keyboard Lock API (Chrome and Edge). Only W
+// is locked, so Esc still leaves fullscreen as usual.
+if (typeof document !== "undefined") {
+    document.addEventListener("fullscreenchange", () => {
+        if (!navigator.keyboard || !navigator.keyboard.lock) return;
+        if (document.fullscreenElement) navigator.keyboard.lock(["KeyW"]).catch(() => {});
+        else navigator.keyboard.unlock();
+    });
+}
 let recorder = null;
 let recordState = 0;
 let recordError = "";
