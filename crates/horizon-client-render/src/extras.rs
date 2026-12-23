@@ -127,6 +127,16 @@ pub struct Extras {
     pub mouse_tweaks: bool,
     /// With them, the wheel over a slot moves its items one at a time.
     pub mouse_tweaks_wheel: bool,
+    /// Right-drag places into every slot entered.
+    pub mouse_tweaks_rmb: bool,
+    /// Left-drag holding a stack gathers or quick-moves the same item.
+    pub mouse_tweaks_lmb_with: bool,
+    /// Shift + left-drag with an empty hand quick-moves.
+    pub mouse_tweaks_lmb_without: bool,
+    /// The wheel searches the other inventory from its last slot.
+    pub mouse_tweaks_last_first: bool,
+    /// Wheel direction: 0 normal, 1 inverted, 2 by inventory position.
+    pub mouse_tweaks_scroll: u8,
     /// Sort buttons on the inventory and chest-like containers.
     pub sort: bool,
     /// A vanilla key name: sorts the part under the cursor.
@@ -207,6 +217,11 @@ impl Default for Extras {
             hide_block_particles: false,
             mouse_tweaks: false,
             mouse_tweaks_wheel: true,
+            mouse_tweaks_rmb: true,
+            mouse_tweaks_lmb_with: true,
+            mouse_tweaks_lmb_without: true,
+            mouse_tweaks_last_first: true,
+            mouse_tweaks_scroll: 0,
             sort: false,
             sort_key: "key.keyboard.unknown".into(),
             emote_key: crate::keybinds::KeyBinds::default_of("key.emote").into(),
@@ -299,6 +314,19 @@ impl Extras {
                 "hideBlockParticles" => e.hide_block_particles = flag(e.hide_block_particles),
                 "mouseTweaks" => e.mouse_tweaks = flag(e.mouse_tweaks),
                 "mouseTweaksWheel" => e.mouse_tweaks_wheel = flag(e.mouse_tweaks_wheel),
+                "mouseTweaksRmb" => e.mouse_tweaks_rmb = flag(e.mouse_tweaks_rmb),
+                "mouseTweaksLmbWith" => e.mouse_tweaks_lmb_with = flag(e.mouse_tweaks_lmb_with),
+                "mouseTweaksLmbWithout" => {
+                    e.mouse_tweaks_lmb_without = flag(e.mouse_tweaks_lmb_without)
+                }
+                "mouseTweaksLastFirst" => {
+                    e.mouse_tweaks_last_first = flag(e.mouse_tweaks_last_first)
+                }
+                "mouseTweaksScroll" => {
+                    if let Ok(mode @ 0..=2) = value.parse() {
+                        e.mouse_tweaks_scroll = mode;
+                    }
+                }
                 "sort" => e.sort = flag(e.sort),
                 "sortKey" if value.starts_with("key.") => e.sort_key = value.to_owned(),
                 EMOTE_KEY if value.starts_with("key.") => e.emote_key = value.to_owned(),
@@ -388,6 +416,15 @@ impl Extras {
             bool_text(self.three_d_skin_layers),
         );
         text.push_str(&format!("{EMOTE_KEY}:{}\n", self.emote_key));
+        for (name, on) in [
+            ("mouseTweaksRmb", self.mouse_tweaks_rmb),
+            ("mouseTweaksLmbWith", self.mouse_tweaks_lmb_with),
+            ("mouseTweaksLmbWithout", self.mouse_tweaks_lmb_without),
+            ("mouseTweaksLastFirst", self.mouse_tweaks_last_first),
+        ] {
+            text.push_str(&format!("{name}:{}\n", bool_text(on)));
+        }
+        text.push_str(&format!("mouseTweaksScroll:{}\n", self.mouse_tweaks_scroll));
         self.pvp.serialize(&mut text);
         text
     }

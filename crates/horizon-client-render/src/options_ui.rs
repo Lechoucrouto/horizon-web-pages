@@ -1243,6 +1243,8 @@ pub enum Page {
     Language,
     Font,
     Packs,
+    /// Small optional tweaks (`tweaks_screen`).
+    Tweaks,
     Mods,
     /// Browse mods: the registry's content mods, searched (`mod_browser`).
     ModBrowser,
@@ -1561,6 +1563,8 @@ pub struct OptionsUi {
     /// Packs: the packs found and the selection the screen opens with.
     pub pack_infos: Vec<crate::pack_screen::PackInfo>,
     pub pack_selection: Vec<String>,
+    /// The Tweaks page's picked entry.
+    tweaks: crate::tweaks_screen::TweaksScreen,
     /// The open pack screen, made at its first frame.
     pub pack_screen: Option<crate::pack_screen::PackScreen>,
     /// The Packs page is Create World's Data Packs screen on this folder.
@@ -1664,6 +1668,7 @@ impl Default for OptionsUi {
             pack_browser: false,
             pack_infos: Vec::new(),
             pack_selection: Vec::new(),
+            tweaks: Default::default(),
             pack_screen: None,
             data_pack_dir: None,
             data_pack_resources: Default::default(),
@@ -2154,6 +2159,7 @@ impl OptionsUi {
             Page::Language => "options.language.title",
             Page::Font => "options.font.title",
             Page::Packs => "resourcePack.title",
+            Page::Tweaks => "Tweaks",
             Page::Mods => "horizon.pages.mods",
             Page::ModBrowser => "horizon.mods.browse.title",
             Page::ModProject => "horizon.mods.browse.project",
@@ -2815,6 +2821,7 @@ impl OptionsUi {
                         (!self.split_guest).then_some(Page::Packs),
                     ),
                     ("options.accessibility", Some(Page::Accessibility)),
+                    ("Tweaks", Some(Page::Tweaks)),
                     // Vanilla's Telemetry Data and Credits slots: Horizon's
                     // settings and its mods, as a mod adds its button here.
                     // Credits & Attribution (WinScreen's credits) follows them.
@@ -3146,8 +3153,8 @@ impl OptionsUi {
                 ));
                 out.push(button(cx + 4.0, h - 28.0, 150.0, tr("gui.done"), Act::Done));
             }
-            // Drawn by `pack_screen`.
-            Page::Packs => {}
+            // Drawn by `pack_screen` and `tweaks_screen`.
+            Page::Packs | Page::Tweaks => {}
             _ => {
                 if matches!(page, Page::Video | Page::Controls | Page::ModBrowser) {
                     top = 38.0;
@@ -3428,6 +3435,19 @@ impl OptionsUi {
         }
         if self.page() == Page::Studio {
             self.studio.draw(batch, atlas, cursor, self.in_world);
+            return;
+        }
+        if self.page() == Page::Tweaks {
+            ui::menu_background(batch, atlas, 0.0, 0.0, w, h, self.in_world);
+            let m = crate::screen_draw::Measure(&atlas.font);
+            let draws = self.tweaks.draw(
+                &s.extras,
+                &m,
+                (cursor.0.floor() as i32, cursor.1.floor() as i32),
+                (w as i32, h as i32),
+                crate::hud_overlays::now_ms(),
+            );
+            crate::screen_draw::paint(batch, atlas, &draws);
             return;
         }
         if self.page() == Page::Packs {
@@ -3783,6 +3803,24 @@ impl OptionsUi {
                 shell.click(s, (x, y), size, drag, right, shift)
             });
             return self.shell_events(s, outputs);
+        }
+        if self.page() == Page::Tweaks {
+            use crate::tweaks_screen::Click;
+            if drag || right {
+                return Vec::new();
+            }
+            let at = (x.floor() as i32, y.floor() as i32);
+            let size = (size.0 as i32, size.1 as i32);
+            return match self.tweaks.click(&mut s.extras, at, size) {
+                Click::Nothing => Vec::new(),
+                Click::Pressed => vec![Event::ButtonClick],
+                Click::Changed => vec![Event::ButtonClick, Event::Changed],
+                Click::Done => {
+                    let mut events = vec![Event::ButtonClick];
+                    events.extend(self.back(s));
+                    events
+                }
+            };
         }
         if self.page() == Page::Packs {
             let mut events = Vec::new();

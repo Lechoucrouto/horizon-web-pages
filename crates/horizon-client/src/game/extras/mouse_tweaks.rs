@@ -125,7 +125,11 @@ impl Game<'_> {
         let held = self.carried.clone();
         if right {
             // A result slot takes nothing: its press stays vanilla's.
-            if shift || held.is_none() || self.tweak_result(slot) {
+            if !self.settings.extras.mouse_tweaks_rmb
+                || shift
+                || held.is_none()
+                || self.tweak_result(slot)
+            {
                 return false;
             }
             // RMB: the press places at once, then the drag goes on.
@@ -141,7 +145,10 @@ impl Game<'_> {
             self.tweaks.drag = Some(drag);
             return true;
         }
-        if held.is_some() || shift {
+        let extras = &self.settings.extras;
+        if (held.is_some() && extras.mouse_tweaks_lmb_with)
+            || (held.is_none() && shift && extras.mouse_tweaks_lmb_without)
+        {
             self.tweaks.drag = Some(Drag {
                 right,
                 held,
@@ -228,14 +235,27 @@ impl Game<'_> {
         self.tweaks.wheel += delta;
         let steps = self.tweaks.wheel.trunc();
         self.tweaks.wheel -= steps;
+        let up = steps > 0.0;
+        // Normally down pushes. By position, scrolling towards the other
+        // inventory pushes.
+        let push = match self.settings.extras.mouse_tweaks_scroll {
+            0 => !up,
+            1 => up,
+            _ => up == self.other_above(slot),
+        };
         for _ in 0..steps.abs() as u32 {
-            if steps < 0.0 {
+            if push {
                 self.tweak_push(slot);
             } else {
                 self.tweak_pull(slot);
             }
         }
         true
+    }
+    /// The other inventory is drawn above `slot`: a container over the
+    /// player's slots, or the main inventory over the hotbar.
+    fn other_above(&self, slot: usize) -> bool {
+        slot < 9 || (slot < 36 && self.other_side(slot).iter().any(|&s| s >= 100))
     }
     /// `slot` is a result slot of the open menu.
     fn tweak_result(&mut self, slot: usize) -> bool {
@@ -281,14 +301,18 @@ impl Game<'_> {
             .into_iter()
             .filter(|s| (300..500).contains(s) || (table && (100..109).contains(s)))
             .collect();
-        let player = || (0..9).rev().chain((9..36).rev());
-        match slot {
-            100..109 | 300..500 => player().collect(),
+        // In the menu's slot order: main inventory, then hotbar.
+        let mut other: Vec<usize> = match slot {
+            100..109 | 300..500 => (9..36).chain(0..9).collect(),
             0..36 if !own.is_empty() => own,
             0..9 => (9..36).collect(),
             9..36 => (0..9).collect(),
             _ => Vec::new(),
+        };
+        if self.settings.extras.mouse_tweaks_last_first {
+            other.reverse();
         }
+        other
     }
     /// Wheel down: one item of `slot` to where a quick move sends it. A
     /// result can't be split or put back: one craft (or the furnace's whole
