@@ -13,10 +13,48 @@
     pointer-events: none; white-space: pre-line;
   }
   #status:empty { display: none; }
+  /* Covers the game until it is fullscreen. */
+  #gate {
+    position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; background: rgba(0, 0, 0, 0.85);
+    color: #ddd; font: 14px/1.5 system-ui, sans-serif;
+  }
+  #gate[hidden] { display: none; }
+  #gate button { font: 600 20px system-ui, sans-serif; padding: 16px 32px; cursor: pointer; }
 </style>
 </head>
 <body>
 <div id="status">Starting…</div>
+<div id="gate" hidden>
+  <button type="button">Play in fullscreen</button>
+  <span>Hold Esc to leave fullscreen</span>
+</div>
+<script>
+  // A classic script, so its key listener is in place before the game's.
+  (() => {
+    const gate = document.getElementById("gate");
+    // Where a page can't go fullscreen, don't lock the player out.
+    if (!document.documentElement.requestFullscreen) return;
+    // The browser's own fullscreen (F11) only shows in the media query.
+    const query = matchMedia("(display-mode: fullscreen)");
+    const update = () => {
+      gate.hidden = !!document.fullscreenElement || query.matches;
+      if (!gate.hidden && document.pointerLockElement) document.exitPointerLock();
+    };
+    gate.querySelector("button").onclick = () => {
+      // The game's canvas, which is what its own fullscreen key uses.
+      const target = document.querySelector("body > canvas") || document.documentElement;
+      target.requestFullscreen().catch(() => {});
+    };
+    window.addEventListener("keydown", (e) => {
+      if (!gate.hidden) e.stopImmediatePropagation();
+    }, true);
+    document.addEventListener("fullscreenchange", update);
+    query.addEventListener("change", update);
+    window.addEventListener("resize", update);
+    update();
+  })();
+</script>
 <script type="module">
 // main.js by its content hash (build.json): a cache that kept an older one
 // would pair it with this build's game.
