@@ -21,6 +21,42 @@ export function horizon_clipboard_image(png) {
         return false;
     }
 }
+// The clipboard. A page may read it without a permission prompt only in a
+// "paste" event, and winit cancels Ctrl+V's keydown, which stops that event.
+// So Ctrl+V is held back from the game until the paste has handed over the
+// text, then sent again.
+let clipboardText = "";
+let heldPaste = null;
+if (typeof window !== "undefined") {
+    window.addEventListener("keydown", (e) => {
+        const v = e.code === "KeyV" || e.key.toLowerCase() === "v";
+        if (!e.isTrusted || !v || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+        e.stopImmediatePropagation();
+        const target = e.target;
+        const init = { key: e.key, code: e.code, location: e.location, ctrlKey: e.ctrlKey,
+            metaKey: e.metaKey, repeat: e.repeat, bubbles: true, cancelable: true };
+        const send = () => {
+            if (heldPaste !== send) return;
+            heldPaste = null;
+            target.dispatchEvent(new KeyboardEvent("keydown", init));
+        };
+        heldPaste = send;
+        // In case no paste event comes.
+        setTimeout(send, 50);
+    }, true);
+    window.addEventListener("paste", (e) => {
+        clipboardText = e.clipboardData.getData("text/plain");
+        e.preventDefault();
+        if (heldPaste) heldPaste();
+    }, true);
+}
+export function horizon_clipboard_get() {
+    return clipboardText;
+}
+export function horizon_clipboard_set(text) {
+    clipboardText = text;
+    if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+}
 let recorder = null;
 let recordState = 0;
 let recordError = "";
@@ -211,6 +247,8 @@ export function horizon_picked_kind() {
 extern "C" {
     fn horizon_download(name: &str, bytes: &[u8]);
     fn horizon_clipboard_image(png: &[u8]) -> bool;
+    fn horizon_clipboard_get() -> String;
+    fn horizon_clipboard_set(text: &str);
     fn horizon_open_url(url: &str);
     fn horizon_utc_offset_ms() -> f64;
     fn horizon_recorder_supported() -> bool;
@@ -329,6 +367,16 @@ pub fn function_key_chords() -> bool {
 /// Hands `bytes` to the browser as a download called `name`.
 pub fn download(name: &str, bytes: &[u8]) {
     horizon_download(name, bytes);
+}
+
+/// The clipboard's text, as of the last Ctrl+V or copy in the game.
+pub fn clipboard_text() -> String {
+    horizon_clipboard_get()
+}
+
+/// Copies text to the clipboard.
+pub fn set_clipboard_text(text: &str) {
+    horizon_clipboard_set(text);
 }
 
 /// Puts a PNG on the clipboard as an image; false where the browser can't.

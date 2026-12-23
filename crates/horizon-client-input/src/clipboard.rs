@@ -495,12 +495,32 @@ mod tests {
     }
 }
 
+/// The browser's clipboard (`horizon_os::web`).
 #[cfg(target_arch = "wasm32")]
-pub type SystemClipboard = MemoryClipboard;
+#[derive(Default)]
+pub struct SystemClipboard {
+    /// The text Horizon last copied.
+    copied: Option<String>,
+}
 
 #[cfg(target_arch = "wasm32")]
-impl MemoryClipboard {
+impl SystemClipboard {
+    /// The text last copied by the game.
     pub fn copied(&self) -> Option<&str> {
-        Some(&self.0)
+        self.copied.as_deref()
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Clipboard for SystemClipboard {
+    fn get(&mut self) -> String {
+        horizon_os::web::clipboard_text()
+    }
+    fn set(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        self.copied = Some(text.to_owned());
+        horizon_os::web::set_clipboard_text(text);
     }
 }
