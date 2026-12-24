@@ -283,10 +283,23 @@ fn death_buttons(w: f32, h: f32, hardcore: bool) -> [(f32, f32, &'static str, u8
         (x, y + 96.0, "deathScreen.titleScreen", 1),
     ]
 }
-/// The top left of the copy icon after the death coordinates' line.
 fn copy_icon(width: f32, line: f32) -> (f32, f32) {
     (((width + line) / 2.0).floor() + 5.0, 112.0)
 }
+
+/// 10x10 copy-icon mask from `pixil-frame-0.png`: `255` = white, `0` = transparent.
+const COPY_ICON_MASK: [[u8; 10]; 10] = [
+    [  0,   0, 255, 255, 255, 255,   0,   0,   0,   0],
+    [  0, 255,   0, 255,   0, 255,   0,   0,   0,   0],
+    [255,   0,   0, 255,   0,   0,   0,   0,   0,   0],
+    [255, 255, 255, 255,   0,   0, 255, 255, 255, 255],
+    [255,   0,   0,   0,   0, 255,   0, 255,   0, 255],
+    [255,   0,   0,   0, 255,   0,   0, 255,   0, 255],
+    [255, 255, 255,   0, 255, 255, 255, 255,   0, 255],
+    [  0,   0,   0,   0, 255,   0,   0,   0,   0, 255],
+    [  0,   0,   0,   0, 255,   0,   0,   0,   0, 255],
+    [  0,   0,   0,   0, 255, 255, 255, 255, 255, 255],
+];
 /// `ActiveTextCollector`'s width of one line: every glyph's `advance`.
 fn line_width(advance: &dyn Fn(char, &text::Style) -> f32, line: &Text) -> f32 {
     line.resolve_legacy()
@@ -809,23 +822,26 @@ impl Game<'_> {
             );
             // The copy icon: one sheet of paper over another.
             let (ix, iy) = copy_icon(w, atlas.font.width_text(&line));
-            let hover = ui::hovered(self.cursor, ix, iy, 11.0, 11.0);
+            let hover = ui::hovered(self.cursor, ix, iy, 10.0, 10.0);
             let color = if hover {
                 rgba(255, 255, 85, 255)
             } else {
                 u32::MAX
             };
-            for (dx, dy) in [(0.0, 0.0), (3.0, 3.0)] {
-                batch.fill(atlas, ix + dx, iy + dy, 8.0, 8.0, color);
-                batch.fill(
-                    atlas,
-                    ix + dx + 1.0,
-                    iy + dy + 1.0,
-                    6.0,
-                    6.0,
-                    rgba(60, 20, 20, 255),
-                );
+            for (py, row) in COPY_ICON_MASK.iter().enumerate() {
+                for (px, &alpha) in row.iter().enumerate() {
+                    if alpha == 0 {
+                        continue;
+                    }
+                    let px_color = if hover {
+                        color
+                    } else {
+                        rgba(255, 255, 255, alpha)
+                    };
+                    batch.fill(atlas, ix + px as f32, iy + py as f32, 1.0, 1.0, px_color);
+                }
             }
+
             if hover {
                 widgets::request_cursor(widgets::Cursor::PointingHand);
                 ui::tooltip(
