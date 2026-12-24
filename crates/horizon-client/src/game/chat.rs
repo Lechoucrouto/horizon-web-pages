@@ -282,6 +282,8 @@ pub struct UiState {
     /// Death screen cause and when the player died (buttons wait 20 ticks).
     pub death_text: Option<Text>,
     pub died_at: Option<horizon_os::time::Instant>,
+    /// The block the player died in, for the Death Coordinates tweak.
+    pub death_coords: Option<[i32; 3]>,
     /// `DeathScreen.TitleConfirmScreen` and when it opened (its buttons wait
     /// 20 ticks, `setDelay`).
     pub death_confirm: Option<horizon_os::time::Instant>,

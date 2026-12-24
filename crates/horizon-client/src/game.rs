@@ -6226,6 +6226,9 @@ impl Game<'_> {
         } else {
             self.screen
         };
+        if self.screen != Screen::Dead {
+            self.ui.death_coords = None;
+        }
         match screen {
             Screen::Paused if self.pause_menu => self.draw_pause_menu(&mut batch),
             // PauseScreen(false): only its title, at the top.

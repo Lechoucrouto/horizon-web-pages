@@ -137,6 +137,8 @@ pub struct Extras {
     pub mouse_tweaks_last_first: bool,
     /// Wheel direction: 0 normal, 1 inverted, 2 by inventory position.
     pub mouse_tweaks_scroll: u8,
+    /// The death screen shows where the player died, with a copy button.
+    pub death_coordinates: bool,
     /// Sort buttons on the inventory and chest-like containers.
     pub sort: bool,
     /// A vanilla key name: sorts the part under the cursor.
@@ -222,6 +224,7 @@ impl Default for Extras {
             mouse_tweaks_lmb_without: true,
             mouse_tweaks_last_first: true,
             mouse_tweaks_scroll: 0,
+            death_coordinates: false,
             sort: false,
             sort_key: "key.keyboard.unknown".into(),
             emote_key: crate::keybinds::KeyBinds::default_of("key.emote").into(),
@@ -322,6 +325,7 @@ impl Extras {
                 "mouseTweaksLastFirst" => {
                     e.mouse_tweaks_last_first = flag(e.mouse_tweaks_last_first)
                 }
+                "deathCoordinates" => e.death_coordinates = flag(e.death_coordinates),
                 "mouseTweaksScroll" => {
                     if let Ok(mode @ 0..=2) = value.parse() {
                         e.mouse_tweaks_scroll = mode;
@@ -421,6 +425,7 @@ impl Extras {
             ("mouseTweaksLmbWith", self.mouse_tweaks_lmb_with),
             ("mouseTweaksLmbWithout", self.mouse_tweaks_lmb_without),
             ("mouseTweaksLastFirst", self.mouse_tweaks_last_first),
+            ("deathCoordinates", self.death_coordinates),
         ] {
             text.push_str(&format!("{name}:{}\n", bool_text(on)));
         }

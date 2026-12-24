@@ -14,11 +14,18 @@ struct Tweak {
     description: &'static str,
 }
 
-const TWEAKS: [Tweak; 1] = [Tweak {
-    title: "Mouse Tweaks",
-    subtitle: "Inventory dragging and scrolling",
-    description: "Drag or scroll to move items quickly in inventories.",
-}];
+const TWEAKS: [Tweak; 2] = [
+    Tweak {
+        title: "Mouse Tweaks",
+        subtitle: "Inventory dragging and scrolling",
+        description: "Drag or scroll to move items quickly in inventories.",
+    },
+    Tweak {
+        title: "Death Coordinates",
+        subtitle: "Where you died, on death",
+        description: "Shows your coordinates on the death screen, with a button to copy them.",
+    },
+];
 
 pub enum Click {
     Nothing,
@@ -77,8 +84,12 @@ impl TweaksScreen {
         for i in 0..TWEAKS.len() {
             let y = top + 14 + i as i32 * ROW_HEIGHT;
             if d::inside(at, left + width - BOX - 6, y + 7, BOX, BOX) {
-                // The one tweak; a second gets its own flag here.
-                e.mouse_tweaks = !e.mouse_tweaks;
+                let on = if i == 0 {
+                    &mut e.mouse_tweaks
+                } else {
+                    &mut e.death_coordinates
+                };
+                *on = !*on;
                 return Click::Changed;
             }
             if d::inside(at, left, y, width, ROW_HEIGHT) {
@@ -86,7 +97,8 @@ impl TweaksScreen {
                 return Click::Pressed;
             }
         }
-        if self.selected.is_none() {
+        // Only Mouse Tweaks has options.
+        if self.selected != Some(0) {
             return Click::Nothing;
         }
         let Some(i) = (0..OPTIONS).find(|&i| {
@@ -154,7 +166,10 @@ impl TweaksScreen {
                 true,
             );
             let (x, by) = (left + width - BOX - 6, y + 7);
-            let sprite = match (e.mouse_tweaks, d::inside(mouse, x, by, BOX, BOX)) {
+            let sprite = match (
+                [e.mouse_tweaks, e.death_coordinates][i],
+                d::inside(mouse, x, by, BOX, BOX),
+            ) {
                 (false, false) => "widget/checkbox",
                 (false, true) => "widget/checkbox_highlighted",
                 (true, false) => "widget/checkbox_selected",
@@ -194,7 +209,8 @@ impl TweaksScreen {
                         true,
                     );
                 }
-                for (i, label) in option_labels(e).iter().enumerate() {
+                let options = (self.selected == Some(0)).then(|| option_labels(e));
+                for (i, label) in options.iter().flatten().enumerate() {
                     let (x, y, w, h) = option_box(size, i);
                     let hover = d::inside(mouse, x, y, w, h);
                     let label = Text::literal(label);

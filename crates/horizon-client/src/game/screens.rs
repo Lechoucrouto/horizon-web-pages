@@ -1,5 +1,6 @@
 //! The pause menu (PauseScreen) and death screen (DeathScreen) layouts.
 use super::{Game, Screen};
+use horizon_client::clipboard::Clipboard as _;
 use horizon_client::{
     Result,
     confirm_screen::Confirm,
@@ -281,6 +282,10 @@ fn death_buttons(w: f32, h: f32, hardcore: bool) -> [(f32, f32, &'static str, u8
         (x, y + 72.0, respawn, 0),
         (x, y + 96.0, "deathScreen.titleScreen", 1),
     ]
+}
+/// The top left of the copy icon after the death coordinates' line.
+fn copy_icon(width: f32, line: f32) -> (f32, f32) {
+    (((width + line) / 2.0).floor() + 5.0, 112.0)
 }
 /// `ActiveTextCollector`'s width of one line: every glyph's `advance`.
 fn line_width(advance: &dyn Fn(char, &text::Style) -> f32, line: &Text) -> f32 {
@@ -785,6 +790,52 @@ impl Game<'_> {
             u32::MAX,
             true,
         );
+        if self.settings.extras.death_coordinates
+            && self.ui.death_coords.is_none()
+            && let Some(p) = &self.player
+        {
+            let at = [p.position.x, p.position.y, p.position.z];
+            self.ui.death_coords = Some(at.map(|v| v.floor() as i32));
+        }
+        if let Some([x, y, z]) = self.ui.death_coords {
+            let line = Text::literal(format!("You died at {x}, {y}, {z}"));
+            batch.text_styled(
+                atlas,
+                &line,
+                ((w - atlas.font.width_text(&line)) / 2.0).floor(),
+                114.0,
+                u32::MAX,
+                true,
+            );
+            // The copy icon: one sheet of paper over another.
+            let (ix, iy) = copy_icon(w, atlas.font.width_text(&line));
+            let hover = ui::hovered(self.cursor, ix, iy, 11.0, 11.0);
+            let color = if hover {
+                rgba(255, 255, 85, 255)
+            } else {
+                u32::MAX
+            };
+            for (dx, dy) in [(0.0, 0.0), (3.0, 3.0)] {
+                batch.fill(atlas, ix + dx, iy + dy, 8.0, 8.0, color);
+                batch.fill(
+                    atlas,
+                    ix + dx + 1.0,
+                    iy + dy + 1.0,
+                    6.0,
+                    6.0,
+                    rgba(60, 20, 20, 255),
+                );
+            }
+            if hover {
+                widgets::request_cursor(widgets::Cursor::PointingHand);
+                ui::tooltip(
+                    batch,
+                    atlas,
+                    &[Text::literal("Copy coordinates")],
+                    self.cursor,
+                );
+            }
+        }
         let active = self
             .ui
             .died_at
@@ -882,6 +933,15 @@ impl Game<'_> {
             .as_ref()
             .map_or([1, 1], |r| [r.config.width, r.config.height]);
         let b = HudBatch::new(size);
+        if let Some([x, y, z]) = self.ui.death_coords {
+            let line = Text::literal(format!("You died at {x}, {y}, {z}"));
+            let (ix, iy) = copy_icon(b.width, self.gui.atlas.font.width_text(&line));
+            if ui::hovered(self.cursor, ix, iy, 11.0, 11.0) {
+                self.clipboard.set(&format!("{x} {y} {z}"));
+                self.audio.play_button_click();
+                return Ok(());
+            }
+        }
         let hit = death_buttons(b.width, b.height, self.level.hardcore)
             .into_iter()
             .find(|d| ui::hovered(self.cursor, d.0, d.1, 200.0, 20.0))
