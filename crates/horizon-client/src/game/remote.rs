@@ -6398,7 +6398,10 @@ impl Game<'_> {
             .remote
             .as_ref()
             .is_some_and(|r| r.level_load.is_active());
-        let playing = self.screen == Screen::Playing && !loading && !self.dialog_open();
+        let playing = self.screen == Screen::Playing
+            && !loading
+            && !self.dialog_open()
+            && !self.tweaks.free_camera;
         let held = |action| playing && self.keys.held(action);
         let mut keys = Keys {
             forward: held(Action::Forward),

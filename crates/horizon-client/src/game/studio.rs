@@ -680,7 +680,11 @@ impl Game<'_> {
 
     /// The free camera flies by the movement keys, once per frame.
     pub(super) fn studio_fly(&mut self, elapsed: Duration) {
-        if !self.studio.flying() || self.screen != Screen::Playing || self.dialog_open() {
+        if self.tweaks.free_camera
+            || !self.studio.flying()
+            || self.screen != Screen::Playing
+            || self.dialog_open()
+        {
             return;
         }
         use winit::keyboard::KeyCode;

@@ -141,6 +141,9 @@ pub struct Extras {
     pub death_coordinates: bool,
     /// A spare takes the hand when a tool breaks.
     pub tool_swap: bool,
+    /// A key detaches the camera from the player.
+    pub free_camera: bool,
+    pub free_camera_key: winit::keyboard::KeyCode,
     /// The same for a stack of blocks that runs out.
     pub tool_swap_blocks: bool,
     /// Swap a tool out just before it breaks.
@@ -236,6 +239,8 @@ impl Default for Extras {
             mouse_tweaks_scroll: 0,
             death_coordinates: false,
             tool_swap: false,
+            free_camera: false,
+            free_camera_key: winit::keyboard::KeyCode::KeyV,
             tool_swap_blocks: true,
             tool_swap_early: false,
             tool_swap_any_material: false,
@@ -346,6 +351,12 @@ impl Extras {
                 "toolSwapEarly" => e.tool_swap_early = flag(e.tool_swap_early),
                 "toolSwapAnyMaterial" => e.tool_swap_any_material = flag(e.tool_swap_any_material),
                 "toolSwapBestFirst" => e.tool_swap_best_first = flag(e.tool_swap_best_first),
+                "freeCamera" => e.free_camera = flag(e.free_camera),
+                "freeCameraKey" => {
+                    if let Some(key) = horizon_client_input::keybinds::key_code(value) {
+                        e.free_camera_key = key;
+                    }
+                }
                 "mouseTweaksScroll" => {
                     if let Ok(mode @ 0..=2) = value.parse() {
                         e.mouse_tweaks_scroll = mode;
@@ -447,6 +458,7 @@ impl Extras {
             ("mouseTweaksLastFirst", self.mouse_tweaks_last_first),
             ("deathCoordinates", self.death_coordinates),
             ("toolSwap", self.tool_swap),
+            ("freeCamera", self.free_camera),
             ("toolSwapBlocks", self.tool_swap_blocks),
             ("toolSwapEarly", self.tool_swap_early),
             ("toolSwapAnyMaterial", self.tool_swap_any_material),
@@ -455,6 +467,9 @@ impl Extras {
             text.push_str(&format!("{name}:{}\n", bool_text(on)));
         }
         text.push_str(&format!("mouseTweaksScroll:{}\n", self.mouse_tweaks_scroll));
+        if let Some(key) = horizon_client_input::keybinds::key_name(self.free_camera_key) {
+            text.push_str(&format!("freeCameraKey:{key}\n"));
+        }
         self.pvp.serialize(&mut text);
         text
     }

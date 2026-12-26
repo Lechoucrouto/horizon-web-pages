@@ -4567,6 +4567,9 @@ impl OptionsUi {
             }
             return Vec::new();
         }
+        if self.page() == Page::Tweaks && self.tweaks.key(&mut s.extras, key) {
+            return vec![Event::Changed];
+        }
         if self.page() == Page::Packs
             && let Some(p) = &mut self.pack_screen
         {

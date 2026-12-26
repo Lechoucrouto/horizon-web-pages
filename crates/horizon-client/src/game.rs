@@ -10378,6 +10378,13 @@ impl Game<'_> {
                         }) * wheel_sensitivity
                     };
                     let d = scaled(raw_y) as f32;
+                    // The wheel sets the free camera's speed.
+                    if self.tweaks.free_camera && self.screen == Screen::Playing {
+                        if d != 0.0 {
+                            self.studio.freecam.adjust_speed(d.signum() as i32);
+                        }
+                        return Ok(());
+                    }
                     // ScreenEvent.MouseScrolled.Pre: the open screen hears of
                     // the wheel before anything scrolls, and a cancelled turn
                     // scrolls nothing — no bundle, no list, slider or
@@ -10638,6 +10645,10 @@ impl Game<'_> {
                 }
                 WindowEvent::MouseInput { state, button, .. } => {
                     let pressed = state == ElementState::Pressed;
+                    // The camera is elsewhere: no digging or placing.
+                    if pressed && self.tweaks.free_camera && self.screen == Screen::Playing {
+                        return Ok(());
+                    }
                     if self.studio_mouse_input(pressed, button) {
                         return Ok(());
                     }
@@ -11117,6 +11128,7 @@ impl Game<'_> {
                     self.previous = now;
                     self.upload_pace.frame(elapsed);
                     self.studio_fly(elapsed);
+                    self.free_camera_frame(elapsed);
                     // Arrow-key camera controls belong to gameplay; chat and
                     // other screens use the same keys for their own navigation.
                     if self.screen == Screen::Playing

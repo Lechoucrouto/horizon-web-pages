@@ -26,6 +26,8 @@ pub(in crate::game) struct Tweaks {
     drag: Option<Drag>,
     /// Wheel steps not yet acted on (a trackpad scrolls in fractions).
     wheel: f32,
+    /// Free Camera is flying.
+    pub(in crate::game) free_camera: bool,
     /// Tool Swap: the selected slot and its stack at the last tick.
     pub(in crate::game) held: Option<(usize, horizon_client::items::ItemStack)>,
 }

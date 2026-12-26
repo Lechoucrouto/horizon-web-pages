@@ -207,6 +207,12 @@ impl Game<'_> {
         raw: KeyCode,
         source: Source,
     ) -> Result<()> {
+        if self.screen == Screen::Playing
+            && self.title.is_none()
+            && self.free_camera_key(key, pressed, repeat, raw, source)
+        {
+            return Ok(());
+        }
         if self.screen == Screen::Playing && self.replay.playing() {
             if !pressed {
                 self.keys.release(&key, source);

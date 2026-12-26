@@ -15,7 +15,7 @@ struct Tweak {
     description: &'static str,
 }
 
-const TWEAKS: [Tweak; 3] = [
+const TWEAKS: [Tweak; 4] = [
     Tweak {
         title: "Mouse Tweaks",
         subtitle: "Inventory dragging and scrolling",
@@ -30,6 +30,11 @@ const TWEAKS: [Tweak; 3] = [
         title: "Tool Swap",
         subtitle: "Spares for broken tools",
         description: "Moves a spare into your hand when a tool breaks or blocks run out.",
+    },
+    Tweak {
+        title: "Free Camera",
+        subtitle: "Look around without moving",
+        description: "Press the key to fly the camera. WASD, Space and Shift move, Ctrl is faster, the wheel sets speed.",
     },
 ];
 
@@ -81,6 +86,16 @@ fn option_labels(e: &Extras, tweak: usize) -> Vec<String> {
                 }
             ),
         ],
+        3 => vec![format!(
+            "Key: {}",
+            horizon_client_input::keybinds::key_name(e.free_camera_key).map_or_else(
+                String::new,
+                |k| k
+                    .trim_start_matches("key.keyboard.")
+                    .replace('.', " ")
+                    .to_uppercase()
+            )
+        )],
         _ => Vec::new(),
     }
 }
@@ -96,11 +111,39 @@ fn option_box((w, h): (i32, i32), i: usize) -> (i32, i32, i32, i32) {
 #[derive(Default)]
 pub struct TweaksScreen {
     selected: Option<usize>,
+    /// The next key press becomes the Free Camera key.
+    listening: bool,
 }
 
 impl TweaksScreen {
+    /// A key press while the screen waits for one; false when it doesn't.
+    /// Escape keeps the old key, as do the keys the camera flies by.
+    pub fn key(&mut self, e: &mut Extras, key: winit::keyboard::KeyCode) -> bool {
+        use winit::keyboard::KeyCode as K;
+        if !std::mem::take(&mut self.listening) {
+            return false;
+        }
+        let taken = matches!(
+            key,
+            K::Escape
+                | K::KeyW
+                | K::KeyA
+                | K::KeyS
+                | K::KeyD
+                | K::Space
+                | K::ShiftLeft
+                | K::ControlLeft
+        );
+        if !taken && horizon_client_input::keybinds::key_name(key).is_some() {
+            e.free_camera_key = key;
+        }
+        true
+    }
+
     pub fn click(&mut self, e: &mut Extras, at: (i32, i32), size: (i32, i32)) -> Click {
         let (left, _, width, top, _) = panels(size);
+        // A click anywhere stops waiting for a key.
+        let was_listening = std::mem::take(&mut self.listening);
         if d::inside(at, size.0 / 2 - 100, size.1 - 27, 200, 20) {
             return Click::Done;
         }
@@ -110,7 +153,8 @@ impl TweaksScreen {
                 let on = match i {
                     0 => &mut e.mouse_tweaks,
                     1 => &mut e.death_coordinates,
-                    _ => &mut e.tool_swap,
+                    2 => &mut e.tool_swap,
+                    _ => &mut e.free_camera,
                 };
                 *on = !*on;
                 return Click::Changed;
@@ -130,6 +174,10 @@ impl TweaksScreen {
             return Click::Nothing;
         };
         let flip = |b: &mut bool| *b = !*b;
+        if tweak == 3 {
+            self.listening = !was_listening;
+            return Click::Pressed;
+        }
         if tweak == 2 {
             match i {
                 0 => flip(&mut e.tool_swap_blocks),
@@ -198,7 +246,12 @@ impl TweaksScreen {
             );
             let (x, by) = (left + width - BOX - 6, y + 7);
             let sprite = match (
-                [e.mouse_tweaks, e.death_coordinates, e.tool_swap][i],
+                [
+                    e.mouse_tweaks,
+                    e.death_coordinates,
+                    e.tool_swap,
+                    e.free_camera,
+                ][i],
                 d::inside(mouse, x, by, BOX, BOX),
             ) {
                 (false, false) => "widget/checkbox",
@@ -244,7 +297,11 @@ impl TweaksScreen {
                 for (i, label) in options.iter().enumerate() {
                     let (x, y, w, h) = option_box(size, i);
                     let hover = d::inside(mouse, x, y, w, h);
-                    let label = Text::literal(label);
+                    let label = Text::literal(if self.listening {
+                        "Press a key..."
+                    } else {
+                        label
+                    });
                     d::button(&mut out, m, &label, x, y, w, h, true, hover, now_ms);
                 }
             }
