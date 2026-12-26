@@ -37,7 +37,18 @@
     if (!document.documentElement.requestFullscreen) return;
     // The browser's own fullscreen (F11) only shows in the media query.
     const query = matchMedia("(display-mode: fullscreen)");
+    // Ctrl+W closes the tab and Esc leaves fullscreen. A page can claim both
+    // (Chrome and Edge), only in fullscreen it asked for itself: Esc then opens
+    // the game menu, and holding it leaves fullscreen. This is here and not in
+    // the game's code, which is still loading when the button is first clicked.
+    const lockKeys = () => {
+      const keyboard = navigator.keyboard;
+      if (!keyboard || !keyboard.lock) return;
+      if (document.fullscreenElement) keyboard.lock(["KeyW", "Escape"]).catch(() => {});
+      else keyboard.unlock();
+    };
     const update = () => {
+      lockKeys();
       gate.hidden = !!document.fullscreenElement || query.matches;
       if (!gate.hidden && document.pointerLockElement) document.exitPointerLock();
     };
