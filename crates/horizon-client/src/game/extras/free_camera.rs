@@ -32,7 +32,8 @@ impl Game<'_> {
             return false;
         }
         match key {
-            K::Escape => self.stop_free_camera(),
+            // Esc opens the menu as usual; the camera stays where it is.
+            K::Escape => return false,
             // Held for the camera; the player doesn't read them meanwhile.
             K::KeyW | K::KeyA | K::KeyS | K::KeyD | K::Space | K::ShiftLeft | K::ControlLeft => {
                 self.keys.press(key, source);
@@ -70,21 +71,22 @@ impl Game<'_> {
         }
     }
 
-    /// Once per frame: flies the camera, or gives the view back when something
-    /// else (a screen, death) needs the player.
+    /// Once per frame: flies the camera, or gives the view back on death.
     pub(in crate::game) fn free_camera_frame(&mut self, elapsed: Duration) {
         if !self.tweaks.free_camera {
             return;
         }
         if !self.settings.extras.free_camera
-            || self.screen != Screen::Playing
-            || self.dialog_open()
             || self
                 .player
                 .as_ref()
                 .is_none_or(|p| p.health.dead_or_dying())
         {
             self.stop_free_camera();
+            return;
+        }
+        // A menu or chat leaves the camera where it is.
+        if self.screen != Screen::Playing || self.dialog_open() {
             return;
         }
         let held = |key| f64::from(u8::from(self.keys.raw(&key)));

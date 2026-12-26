@@ -11129,6 +11129,7 @@ impl Game<'_> {
                     self.upload_pace.frame(elapsed);
                     self.studio_fly(elapsed);
                     self.free_camera_frame(elapsed);
+                    self.seed_cracker_poll();
                     // Arrow-key camera controls belong to gameplay; chat and
                     // other screens use the same keys for their own navigation.
                     if self.screen == Screen::Playing

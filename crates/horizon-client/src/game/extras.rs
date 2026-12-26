@@ -10,6 +10,7 @@ pub(in crate::game) mod mouse_tweaks;
 pub(in crate::game) mod pvp;
 mod reconnect;
 mod free_camera;
+pub(in crate::game) mod seed_cracker;
 mod sorting;
 mod tool_swap;
 

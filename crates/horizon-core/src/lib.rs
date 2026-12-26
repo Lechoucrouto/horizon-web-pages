@@ -22,6 +22,7 @@ pub mod text;
 pub mod ticks;
 
 pub mod release;
+pub mod seed_crack;
 pub mod version;
 
 pub use level_key::LevelKey;

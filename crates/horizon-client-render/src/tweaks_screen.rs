@@ -15,7 +15,7 @@ struct Tweak {
     description: &'static str,
 }
 
-const TWEAKS: [Tweak; 4] = [
+const TWEAKS: [Tweak; 5] = [
     Tweak {
         title: "Mouse Tweaks",
         subtitle: "Inventory dragging and scrolling",
@@ -36,6 +36,11 @@ const TWEAKS: [Tweak; 4] = [
         subtitle: "Look around without moving",
         description: "Press the key to fly the camera. WASD, Space and Shift move, Ctrl is faster, the wheel sets speed.",
     },
+    Tweak {
+        title: "Seed Cracker",
+        subtitle: "Work out the world seed",
+        description: "Stand on the north-west corner of a desert pyramid, jungle temple or witch hut and press the key. Six of them give the seed.",
+    },
 ];
 
 pub enum Click {
@@ -49,6 +54,12 @@ pub enum Click {
 fn panels((w, h): (i32, i32)) -> (i32, i32, i32, i32, i32) {
     let width = (w / 2 - 12).clamp(100, 200);
     (w / 2 - 4 - width, w / 2 + 4, width, 24, h - 33)
+}
+
+fn key_label(key: winit::keyboard::KeyCode) -> String {
+    let name = horizon_client_input::keybinds::key_name(key).unwrap_or_default();
+    let name = name.trim_start_matches("key.keyboard.").replace('.', " ");
+    format!("Key: {}", name.to_uppercase())
 }
 
 /// The buttons of tweak `tweak`'s Config menu.
@@ -86,16 +97,8 @@ fn option_labels(e: &Extras, tweak: usize) -> Vec<String> {
                 }
             ),
         ],
-        3 => vec![format!(
-            "Key: {}",
-            horizon_client_input::keybinds::key_name(e.free_camera_key).map_or_else(
-                String::new,
-                |k| k
-                    .trim_start_matches("key.keyboard.")
-                    .replace('.', " ")
-                    .to_uppercase()
-            )
-        )],
+        3 => vec![key_label(e.free_camera_key)],
+        4 => vec![key_label(e.seed_cracker_key)],
         _ => Vec::new(),
     }
 }
@@ -135,7 +138,11 @@ impl TweaksScreen {
                 | K::ControlLeft
         );
         if !taken && horizon_client_input::keybinds::key_name(key).is_some() {
-            e.free_camera_key = key;
+            if self.selected == Some(4) {
+                e.seed_cracker_key = key;
+            } else {
+                e.free_camera_key = key;
+            }
         }
         true
     }
@@ -154,7 +161,8 @@ impl TweaksScreen {
                     0 => &mut e.mouse_tweaks,
                     1 => &mut e.death_coordinates,
                     2 => &mut e.tool_swap,
-                    _ => &mut e.free_camera,
+                    3 => &mut e.free_camera,
+                    _ => &mut e.seed_cracker,
                 };
                 *on = !*on;
                 return Click::Changed;
@@ -174,7 +182,7 @@ impl TweaksScreen {
             return Click::Nothing;
         };
         let flip = |b: &mut bool| *b = !*b;
-        if tweak == 3 {
+        if tweak >= 3 {
             self.listening = !was_listening;
             return Click::Pressed;
         }
@@ -251,6 +259,7 @@ impl TweaksScreen {
                     e.death_coordinates,
                     e.tool_swap,
                     e.free_camera,
+                    e.seed_cracker,
                 ][i],
                 d::inside(mouse, x, by, BOX, BOX),
             ) {

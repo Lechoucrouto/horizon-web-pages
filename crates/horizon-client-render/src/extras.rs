@@ -144,6 +144,9 @@ pub struct Extras {
     /// A key detaches the camera from the player.
     pub free_camera: bool,
     pub free_camera_key: winit::keyboard::KeyCode,
+    /// A key marks structures to recover the world seed from.
+    pub seed_cracker: bool,
+    pub seed_cracker_key: winit::keyboard::KeyCode,
     /// The same for a stack of blocks that runs out.
     pub tool_swap_blocks: bool,
     /// Swap a tool out just before it breaks.
@@ -241,6 +244,8 @@ impl Default for Extras {
             tool_swap: false,
             free_camera: false,
             free_camera_key: winit::keyboard::KeyCode::KeyV,
+            seed_cracker: false,
+            seed_cracker_key: winit::keyboard::KeyCode::KeyK,
             tool_swap_blocks: true,
             tool_swap_early: false,
             tool_swap_any_material: false,
@@ -352,6 +357,12 @@ impl Extras {
                 "toolSwapAnyMaterial" => e.tool_swap_any_material = flag(e.tool_swap_any_material),
                 "toolSwapBestFirst" => e.tool_swap_best_first = flag(e.tool_swap_best_first),
                 "freeCamera" => e.free_camera = flag(e.free_camera),
+                "seedCracker" => e.seed_cracker = flag(e.seed_cracker),
+                "seedCrackerKey" => {
+                    if let Some(key) = horizon_client_input::keybinds::key_code(value) {
+                        e.seed_cracker_key = key;
+                    }
+                }
                 "freeCameraKey" => {
                     if let Some(key) = horizon_client_input::keybinds::key_code(value) {
                         e.free_camera_key = key;
@@ -459,6 +470,7 @@ impl Extras {
             ("deathCoordinates", self.death_coordinates),
             ("toolSwap", self.tool_swap),
             ("freeCamera", self.free_camera),
+            ("seedCracker", self.seed_cracker),
             ("toolSwapBlocks", self.tool_swap_blocks),
             ("toolSwapEarly", self.tool_swap_early),
             ("toolSwapAnyMaterial", self.tool_swap_any_material),
@@ -469,6 +481,9 @@ impl Extras {
         text.push_str(&format!("mouseTweaksScroll:{}\n", self.mouse_tweaks_scroll));
         if let Some(key) = horizon_client_input::keybinds::key_name(self.free_camera_key) {
             text.push_str(&format!("freeCameraKey:{key}\n"));
+        }
+        if let Some(key) = horizon_client_input::keybinds::key_name(self.seed_cracker_key) {
+            text.push_str(&format!("seedCrackerKey:{key}\n"));
         }
         self.pvp.serialize(&mut text);
         text

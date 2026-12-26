@@ -213,6 +213,16 @@ impl Game<'_> {
         {
             return Ok(());
         }
+        if self.screen == Screen::Playing
+            && self.title.is_none()
+            && self.settings.extras.seed_cracker
+            && raw == self.settings.extras.seed_cracker_key
+        {
+            if pressed && !repeat {
+                self.seed_cracker_mark();
+            }
+            return Ok(());
+        }
         if self.screen == Screen::Playing && self.replay.playing() {
             if !pressed {
                 self.keys.release(&key, source);

@@ -28,6 +28,7 @@ pub(in crate::game) struct Tweaks {
     wheel: f32,
     /// Free Camera is flying.
     pub(in crate::game) free_camera: bool,
+    pub(in crate::game) cracker: super::seed_cracker::SeedCracker,
     /// Tool Swap: the selected slot and its stack at the last tick.
     pub(in crate::game) held: Option<(usize, horizon_client::items::ItemStack)>,
 }
