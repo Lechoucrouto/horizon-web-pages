@@ -26,6 +26,8 @@ pub(in crate::game) struct Tweaks {
     drag: Option<Drag>,
     /// Wheel steps not yet acted on (a trackpad scrolls in fractions).
     wheel: f32,
+    /// Tool Swap: the selected slot and its stack at the last tick.
+    pub(in crate::game) held: Option<(usize, horizon_client::items::ItemStack)>,
 }
 /// A server's menu the tweaks run in: their clicks are vanilla's in these,
 /// and the menu engine knows which slot takes what. Not the menus whose slots

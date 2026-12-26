@@ -5533,6 +5533,7 @@ impl Game<'_> {
                 self.screen = Screen::Inventory;
             }
         }
+        self.tick_tool_swap();
         if self.remote.is_some() {
             return self.tick_remote();
         }

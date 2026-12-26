@@ -139,6 +139,16 @@ pub struct Extras {
     pub mouse_tweaks_scroll: u8,
     /// The death screen shows where the player died, with a copy button.
     pub death_coordinates: bool,
+    /// A spare takes the hand when a tool breaks.
+    pub tool_swap: bool,
+    /// The same for a stack of blocks that runs out.
+    pub tool_swap_blocks: bool,
+    /// Swap a tool out just before it breaks.
+    pub tool_swap_early: bool,
+    /// Spares may be of another material.
+    pub tool_swap_any_material: bool,
+    /// The best spare first, not the worst.
+    pub tool_swap_best_first: bool,
     /// Sort buttons on the inventory and chest-like containers.
     pub sort: bool,
     /// A vanilla key name: sorts the part under the cursor.
@@ -225,6 +235,11 @@ impl Default for Extras {
             mouse_tweaks_last_first: true,
             mouse_tweaks_scroll: 0,
             death_coordinates: false,
+            tool_swap: false,
+            tool_swap_blocks: true,
+            tool_swap_early: false,
+            tool_swap_any_material: false,
+            tool_swap_best_first: false,
             sort: false,
             sort_key: "key.keyboard.unknown".into(),
             emote_key: crate::keybinds::KeyBinds::default_of("key.emote").into(),
@@ -326,6 +341,11 @@ impl Extras {
                     e.mouse_tweaks_last_first = flag(e.mouse_tweaks_last_first)
                 }
                 "deathCoordinates" => e.death_coordinates = flag(e.death_coordinates),
+                "toolSwap" => e.tool_swap = flag(e.tool_swap),
+                "toolSwapBlocks" => e.tool_swap_blocks = flag(e.tool_swap_blocks),
+                "toolSwapEarly" => e.tool_swap_early = flag(e.tool_swap_early),
+                "toolSwapAnyMaterial" => e.tool_swap_any_material = flag(e.tool_swap_any_material),
+                "toolSwapBestFirst" => e.tool_swap_best_first = flag(e.tool_swap_best_first),
                 "mouseTweaksScroll" => {
                     if let Ok(mode @ 0..=2) = value.parse() {
                         e.mouse_tweaks_scroll = mode;
@@ -426,6 +446,11 @@ impl Extras {
             ("mouseTweaksLmbWithout", self.mouse_tweaks_lmb_without),
             ("mouseTweaksLastFirst", self.mouse_tweaks_last_first),
             ("deathCoordinates", self.death_coordinates),
+            ("toolSwap", self.tool_swap),
+            ("toolSwapBlocks", self.tool_swap_blocks),
+            ("toolSwapEarly", self.tool_swap_early),
+            ("toolSwapAnyMaterial", self.tool_swap_any_material),
+            ("toolSwapBestFirst", self.tool_swap_best_first),
         ] {
             text.push_str(&format!("{name}:{}\n", bool_text(on)));
         }

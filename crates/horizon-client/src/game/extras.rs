@@ -10,6 +10,7 @@ pub(in crate::game) mod mouse_tweaks;
 pub(in crate::game) mod pvp;
 mod reconnect;
 mod sorting;
+mod tool_swap;
 
 use super::{Dim, Game, Screen, native_hooks::NativeMinimap};
 use horizon_client::{

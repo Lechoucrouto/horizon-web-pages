@@ -6,6 +6,7 @@ use crate::text::Text;
 
 const ROW_HEIGHT: i32 = 32;
 const BOX: i32 = 17;
+/// The most options a tweak has, which sets their spacing.
 const OPTIONS: usize = 6;
 
 struct Tweak {
@@ -14,7 +15,7 @@ struct Tweak {
     description: &'static str,
 }
 
-const TWEAKS: [Tweak; 2] = [
+const TWEAKS: [Tweak; 3] = [
     Tweak {
         title: "Mouse Tweaks",
         subtitle: "Inventory dragging and scrolling",
@@ -24,6 +25,11 @@ const TWEAKS: [Tweak; 2] = [
         title: "Death Coordinates",
         subtitle: "Where you died, on death",
         description: "Shows your coordinates on the death screen, with a button to copy them.",
+    },
+    Tweak {
+        title: "Tool Swap",
+        subtitle: "Spares for broken tools",
+        description: "Moves a spare into your hand when a tool breaks or blocks run out.",
     },
 ];
 
@@ -40,26 +46,43 @@ fn panels((w, h): (i32, i32)) -> (i32, i32, i32, i32, i32) {
     (w / 2 - 4 - width, w / 2 + 4, width, 24, h - 33)
 }
 
-fn option_labels(e: &Extras) -> [String; OPTIONS] {
+/// The buttons of tweak `tweak`'s Config menu.
+fn option_labels(e: &Extras, tweak: usize) -> Vec<String> {
     let on = |b: bool| if b { "ON" } else { "OFF" };
-    [
-        format!("RMB drag: {}", on(e.mouse_tweaks_rmb)),
-        format!("LMB with item: {}", on(e.mouse_tweaks_lmb_with)),
-        format!("LMB empty hand: {}", on(e.mouse_tweaks_lmb_without)),
-        format!("Wheel: {}", on(e.mouse_tweaks_wheel)),
-        format!(
-            "Search: {}",
-            if e.mouse_tweaks_last_first {
-                "last first"
-            } else {
-                "first first"
-            }
-        ),
-        format!(
-            "Scroll: {}",
-            ["normal", "inverted", "by position"][usize::from(e.mouse_tweaks_scroll.min(2))]
-        ),
-    ]
+    match tweak {
+        0 => vec![
+            format!("RMB drag: {}", on(e.mouse_tweaks_rmb)),
+            format!("LMB with item: {}", on(e.mouse_tweaks_lmb_with)),
+            format!("LMB empty hand: {}", on(e.mouse_tweaks_lmb_without)),
+            format!("Wheel: {}", on(e.mouse_tweaks_wheel)),
+            format!(
+                "Search: {}",
+                if e.mouse_tweaks_last_first {
+                    "last first"
+                } else {
+                    "first first"
+                }
+            ),
+            format!(
+                "Scroll: {}",
+                ["normal", "inverted", "by position"][usize::from(e.mouse_tweaks_scroll.min(2))]
+            ),
+        ],
+        2 => vec![
+            format!("Refill blocks: {}", on(e.tool_swap_blocks)),
+            format!("Swap early: {}", on(e.tool_swap_early)),
+            format!("Any material: {}", on(e.tool_swap_any_material)),
+            format!(
+                "Pick: {}",
+                if e.tool_swap_best_first {
+                    "best first"
+                } else {
+                    "worst first"
+                }
+            ),
+        ],
+        _ => Vec::new(),
+    }
 }
 
 /// The top of option button `i`, fitted to the panel's height.
@@ -84,10 +107,10 @@ impl TweaksScreen {
         for i in 0..TWEAKS.len() {
             let y = top + 14 + i as i32 * ROW_HEIGHT;
             if d::inside(at, left + width - BOX - 6, y + 7, BOX, BOX) {
-                let on = if i == 0 {
-                    &mut e.mouse_tweaks
-                } else {
-                    &mut e.death_coordinates
+                let on = match i {
+                    0 => &mut e.mouse_tweaks,
+                    1 => &mut e.death_coordinates,
+                    _ => &mut e.tool_swap,
                 };
                 *on = !*on;
                 return Click::Changed;
@@ -97,17 +120,25 @@ impl TweaksScreen {
                 return Click::Pressed;
             }
         }
-        // Only Mouse Tweaks has options.
-        if self.selected != Some(0) {
+        let Some(tweak) = self.selected else {
             return Click::Nothing;
-        }
-        let Some(i) = (0..OPTIONS).find(|&i| {
+        };
+        let Some(i) = (0..option_labels(e, tweak).len()).find(|&i| {
             let (x, y, w, h) = option_box(size, i);
             d::inside(at, x, y, w, h)
         }) else {
             return Click::Nothing;
         };
         let flip = |b: &mut bool| *b = !*b;
+        if tweak == 2 {
+            match i {
+                0 => flip(&mut e.tool_swap_blocks),
+                1 => flip(&mut e.tool_swap_early),
+                2 => flip(&mut e.tool_swap_any_material),
+                _ => flip(&mut e.tool_swap_best_first),
+            }
+            return Click::Changed;
+        }
         match i {
             0 => flip(&mut e.mouse_tweaks_rmb),
             1 => flip(&mut e.mouse_tweaks_lmb_with),
@@ -167,7 +198,7 @@ impl TweaksScreen {
             );
             let (x, by) = (left + width - BOX - 6, y + 7);
             let sprite = match (
-                [e.mouse_tweaks, e.death_coordinates][i],
+                [e.mouse_tweaks, e.death_coordinates, e.tool_swap][i],
                 d::inside(mouse, x, by, BOX, BOX),
             ) {
                 (false, false) => "widget/checkbox",
@@ -209,8 +240,8 @@ impl TweaksScreen {
                         true,
                     );
                 }
-                let options = (self.selected == Some(0)).then(|| option_labels(e));
-                for (i, label) in options.iter().flatten().enumerate() {
+                let options = option_labels(e, self.selected.unwrap_or(0));
+                for (i, label) in options.iter().enumerate() {
                     let (x, y, w, h) = option_box(size, i);
                     let hover = d::inside(mouse, x, y, w, h);
                     let label = Text::literal(label);
