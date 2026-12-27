@@ -39,7 +39,7 @@ const TWEAKS: [Tweak; 5] = [
     Tweak {
         title: "Seed Cracker",
         subtitle: "Work out the world seed",
-        description: "Stand on the north-west corner of a desert pyramid, jungle temple or witch hut and press the key. Six of them give the seed.",
+        description: "Stand on the north-west corner of a desert pyramid, jungle temple or witch hut and press the key. Six or more give the seed.",
     },
 ];
 

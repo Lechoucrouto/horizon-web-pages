@@ -2,7 +2,7 @@
 //! `horizon_core::seed_crack` recovers the world seed from them.
 use crate::game::Game;
 use horizon_client::{clipboard::Clipboard as _, text::Text};
-use horizon_core::seed_crack::{NEEDED, Sighting, crack};
+use horizon_core::seed_crack::{NEEDED, Outcome, Sighting, crack};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 #[derive(Default)]
@@ -10,7 +10,7 @@ pub(in crate::game) struct SeedCracker {
     seen: Vec<Sighting>,
     /// The hashed seed `seen` belongs to: another world starts over.
     world: i64,
-    running: Option<Receiver<Option<i64>>>,
+    running: Option<Receiver<Outcome>>,
 }
 
 impl Game<'_> {
@@ -67,7 +67,7 @@ impl Game<'_> {
         }
         if self.tweaks.cracker.seen.contains(&mark) {
             self.send_overlay_message(Text::literal(format!(
-                "Already marked: find another structure ({have}/{NEEDED})"
+                "Already marked: find another structure ({have} so far)"
             )));
             return;
         }
@@ -96,17 +96,24 @@ impl Game<'_> {
         let found = match running.try_recv() {
             Err(TryRecvError::Empty) => return,
             Ok(found) => found,
-            Err(TryRecvError::Disconnected) => None,
+            Err(TryRecvError::Disconnected) => Outcome::NoMatch,
         };
         self.tweaks.cracker.running = None;
-        // Either way the next mark starts a fresh set.
-        self.tweaks.cracker.seen.clear();
         let line = match found {
-            Some(seed) => {
+            Outcome::Seed(seed) => {
+                self.tweaks.cracker.seen.clear();
                 self.clipboard.set(&seed.to_string());
                 format!("World seed: {seed} (copied)")
             }
-            None => "No seed fits. A mark was probably wrong: start again".to_owned(),
+            // The marks stay: the next one searches again.
+            Outcome::NeedMore => format!(
+                "Too many possible seeds after {} marks: mark another structure",
+                self.tweaks.cracker.seen.len()
+            ),
+            Outcome::NoMatch => {
+                self.tweaks.cracker.seen.clear();
+                "No seed fits. A mark was probably wrong: start again".to_owned()
+            }
         };
         self.send_overlay_message(Text::literal(line.clone()));
         self.system_message(Text::literal(line));
