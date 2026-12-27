@@ -146,6 +146,15 @@ export function horizon_console(level, message) {
 
 let wantLock = false;
 let lostLock = false;
+// When the page last saw Escape go down. The game has handled that press, so a
+// lock lost right after it must not count as a second Escape: closing a menu
+// with Escape would otherwise open the pause screen too.
+let escapeSeen = -Infinity;
+if (typeof window !== "undefined") {
+    window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") escapeSeen = performance.now();
+    }, true);
+}
 let hooked = null;
 export function horizon_pointer_lock_lost() {
     const lost = lostLock;
@@ -179,7 +188,9 @@ export function horizon_pointer_lock(want) {
         // Escape while the pointer is locked only releases the lock: the page
         // never sees the key, so the game hears of it as a lost lock.
         document.addEventListener("pointerlockchange", () => {
-            if (wantLock && !document.pointerLockElement) lostLock = true;
+            if (wantLock && !document.pointerLockElement && performance.now() - escapeSeen > 500) {
+                lostLock = true;
+            }
         });
     }
     if (hooked !== canvas) {
