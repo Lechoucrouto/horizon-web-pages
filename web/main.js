@@ -59,16 +59,23 @@ async function cacheWorker() {
 // match the WebAssembly is asked for by its hash, so a browser or CDN cache
 // that kept an older one (only the wasm's address changed) can't pair it with
 // this build's module.
+// A build with a native mod is only code: the page names the main site, whose
+// resources it loads.
+const assets = document.querySelector('meta[name="horizon-assets"]')?.content ?? "";
+const hashes = (at) => fetch(`${at}build.json`, { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : {}))
+    .catch(() => ({}));
+
 async function versioned() {
-    const files = await fetch("build.json", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : {}))
-        .catch(() => ({}));
+    const files = await hashes("");
     const at = (path) => (files[path] ? `${path}?v=${files[path]}` : path);
+    const theirs = assets ? await hashes(assets) : files;
+    const shared = (path) => assets + (theirs[path] ? `${path}?v=${theirs[path]}` : path);
     // The workers load the same glue as the page (horizon-os's workers.rs).
     const glue = files["pkg/horizon-client.js"];
     globalThis.horizonWorkerScript = glue ? `worker.js?v=${files["worker.js"] ?? ""}&glue=${glue}` : "worker.js";
-    return { wasm: at("pkg/horizon-client_bg.wasm"), boot: at("fs/boot.tar.gz"), glue: `./${at("pkg/horizon-client.js")}`,
-        manifest: at("fs/manifest.txt") };
+    return { wasm: at("pkg/horizon-client_bg.wasm"), boot: shared("fs/boot.tar.gz"), glue: `./${at("pkg/horizon-client.js")}`,
+        manifest: shared("fs/manifest.txt") };
 }
 
 async function download(url, label) {
@@ -248,7 +255,7 @@ async function served() {
     globalThis.horizon = glue; // horizon.horizon_status() and the like, from the console
     // Runs the game's main, which only registers the game to start.
     await glue.default({ module_or_path: files.wasm });
-    return { glue, tar: new Uint8Array(await tar), manifest: await manifest, base: "fs/res/" };
+    return { glue, tar: new Uint8Array(await tar), manifest: await manifest, base: `${assets}fs/res/` };
 }
 
 async function main() {

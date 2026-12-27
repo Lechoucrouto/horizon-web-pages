@@ -106,6 +106,31 @@
     }
   }
 
+  // Native mods are whole builds of the game, one a folder of the mods site
+  // (same origin, so they share worlds and settings).
+  const GAME = "/horizon-web-pages/", CATALOGS = ["/horizon-mods/catalog.json"];
+  async function catalog() {
+    const lists = await Promise.all(CATALOGS.map((url) => fetch(url, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((mods) => mods.map((m) => ({ ...m, url: new URL(`${m.id}/`, new URL(url, location.href)).href })))
+      .catch(() => [])));
+    return lists.flat();
+  }
+  async function nativeMods(section) {
+    const playing = document.querySelector('meta[name="horizon-mod"]')?.content;
+    const go = (textContent, url) => element("button", { textContent, style: "float:right",
+      onclick: () => { location.href = url; } });
+    section.replaceChildren(element("h3", { textContent: "Native mods (one at a time)" }));
+    if (playing) section.append(element("div", {}, go("Play without mod", GAME), `Playing with: ${playing}`));
+    const found = await catalog();
+    if (!found.length) section.append(element("p", { textContent: "None published yet." }));
+    for (const mod of found) {
+      section.append(element("div", { style: "border-top:1px solid #444;padding:8px 0;overflow:auto" },
+        go("Play mod", mod.url), element("b", { textContent: mod.name }),
+        element("div", { textContent: mod.description || "" })));
+    }
+  }
+
   // --- the menu ---
   const element = (tag, properties = {}, ...children) => {
     const e = Object.assign(document.createElement(tag), properties);
@@ -116,7 +141,7 @@
     if (document.getElementById("mods")) return;
     // Edits stay in this list until "Apply mods".
     let mods = await stored();
-    const list = element("div"), note = element("p");
+    const list = element("div"), note = element("p"), native = element("div");
     const dialog = element("dialog", { id: "mods" });
     dialog.style.cssText = "width:min(560px,90vw);max-height:80vh;background:#1d1d1d;color:#eee;" +
       "border:2px solid #888;font:14px/1.5 system-ui,sans-serif";
@@ -164,6 +189,8 @@
     const button = (textContent, onclick) => element("button", { textContent, onclick, style: "margin-right:8px" });
     dialog.append(
       element("h2", { textContent: "Mods" }),
+      native,
+      element("h3", { textContent: "Your mods" }),
       element("p", { textContent: "Only add mods from people you trust." }),
       list, note, file,
       button("Upload mod", () => file.click()),
@@ -172,6 +199,7 @@
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);
     render();
+    nativeMods(native);
     // A modal dialog shows above the fullscreen game.
     dialog.showModal();
   }
