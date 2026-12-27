@@ -12,6 +12,7 @@ mod reconnect;
 mod free_camera;
 pub(in crate::game) mod seed_cracker;
 mod sorting;
+pub(in crate::game) mod structure_marks;
 mod tool_swap;
 
 use super::{Dim, Game, Screen, native_hooks::NativeMinimap};

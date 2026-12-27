@@ -98,7 +98,13 @@ fn option_labels(e: &Extras, tweak: usize) -> Vec<String> {
             ),
         ],
         3 => vec![key_label(e.free_camera_key)],
-        4 => vec![key_label(e.seed_cracker_key)],
+        4 => vec![
+            key_label(e.seed_cracker_key),
+            format!(
+                "Show structures: {}",
+                if e.seed_cracker_boxes { "ON" } else { "OFF" }
+            ),
+        ],
         _ => Vec::new(),
     }
 }
@@ -182,6 +188,10 @@ impl TweaksScreen {
             return Click::Nothing;
         };
         let flip = |b: &mut bool| *b = !*b;
+        if tweak == 4 && i == 1 {
+            e.seed_cracker_boxes = !e.seed_cracker_boxes;
+            return Click::Changed;
+        }
         if tweak >= 3 {
             self.listening = !was_listening;
             return Click::Pressed;
@@ -306,7 +316,7 @@ impl TweaksScreen {
                 for (i, label) in options.iter().enumerate() {
                     let (x, y, w, h) = option_box(size, i);
                     let hover = d::inside(mouse, x, y, w, h);
-                    let label = Text::literal(if self.listening {
+                    let label = Text::literal(if self.listening && i == 0 {
                         "Press a key..."
                     } else {
                         label

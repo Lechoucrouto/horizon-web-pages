@@ -147,6 +147,8 @@ pub struct Extras {
     /// A key marks structures to recover the world seed from.
     pub seed_cracker: bool,
     pub seed_cracker_key: winit::keyboard::KeyCode,
+    /// Outline the structures that are loaded.
+    pub seed_cracker_boxes: bool,
     /// The same for a stack of blocks that runs out.
     pub tool_swap_blocks: bool,
     /// Swap a tool out just before it breaks.
@@ -246,6 +248,7 @@ impl Default for Extras {
             free_camera_key: winit::keyboard::KeyCode::KeyV,
             seed_cracker: false,
             seed_cracker_key: winit::keyboard::KeyCode::KeyK,
+            seed_cracker_boxes: true,
             tool_swap_blocks: true,
             tool_swap_early: false,
             tool_swap_any_material: false,
@@ -357,6 +360,7 @@ impl Extras {
                 "toolSwapAnyMaterial" => e.tool_swap_any_material = flag(e.tool_swap_any_material),
                 "toolSwapBestFirst" => e.tool_swap_best_first = flag(e.tool_swap_best_first),
                 "freeCamera" => e.free_camera = flag(e.free_camera),
+                "seedCrackerBoxes" => e.seed_cracker_boxes = flag(e.seed_cracker_boxes),
                 "seedCracker" => e.seed_cracker = flag(e.seed_cracker),
                 "seedCrackerKey" => {
                     if let Some(key) = horizon_client_input::keybinds::key_code(value) {
@@ -471,6 +475,7 @@ impl Extras {
             ("toolSwap", self.tool_swap),
             ("freeCamera", self.free_camera),
             ("seedCracker", self.seed_cracker),
+            ("seedCrackerBoxes", self.seed_cracker_boxes),
             ("toolSwapBlocks", self.tool_swap_blocks),
             ("toolSwapEarly", self.tool_swap_early),
             ("toolSwapAnyMaterial", self.tool_swap_any_material),

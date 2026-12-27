@@ -6227,6 +6227,7 @@ impl Game<'_> {
         } else {
             self.screen
         };
+        self.draw_structure_marks(&mut batch);
         if self.screen != Screen::Dead {
             self.ui.death_coords = None;
         }

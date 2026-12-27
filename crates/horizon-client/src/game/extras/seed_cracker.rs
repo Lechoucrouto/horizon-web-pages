@@ -14,6 +14,11 @@ pub(in crate::game) struct SeedCracker {
 }
 
 impl Game<'_> {
+    /// Whether this structure is already marked.
+    pub(in crate::game) fn seed_cracker_has(&self, chunk: (i32, i32), salt: i32) -> bool {
+        self.tweaks.cracker.seen.contains(&Sighting { chunk, salt })
+    }
+
     /// The tweak's key was pressed: mark the structure the player stands on.
     pub(in crate::game) fn seed_cracker_mark(&mut self) {
         let Some(hashed) = self.remote.as_ref().map(|r| r.hashed_seed) else {
@@ -33,13 +38,19 @@ impl Game<'_> {
             self.send_overlay_message(Text::literal("Still cracking..."));
             return;
         }
-        // The salt of the structure that belongs to the biome.
-        let salt = match self.biome_at([at.x, at.y, at.z]) {
-            "minecraft:desert" => Some(14357617),
-            "minecraft:jungle" | "minecraft:bamboo_jungle" => Some(14357619),
-            "minecraft:swamp" => Some(14357620),
-            _ => None,
-        };
+        let chunk = (
+            (at.x.floor() as i32).div_euclid(16),
+            (at.z.floor() as i32).div_euclid(16),
+        );
+        // The structure recognised here, or else the biome's.
+        let salt = self
+            .structure_in(chunk)
+            .or_else(|| match self.biome_at([at.x, at.y, at.z]) {
+                "minecraft:desert" => Some(14357617),
+                "minecraft:jungle" | "minecraft:bamboo_jungle" => Some(14357619),
+                "minecraft:swamp" => Some(14357620),
+                _ => None,
+            });
         let have = self.tweaks.cracker.seen.len();
         let Some(salt) = salt else {
             self.send_overlay_message(Text::literal(format!(
@@ -47,10 +58,6 @@ impl Game<'_> {
             )));
             return;
         };
-        let chunk = (
-            (at.x.floor() as i32).div_euclid(16),
-            (at.z.floor() as i32).div_euclid(16),
-        );
         let mark = Sighting { chunk, salt };
         if !Sighting::possible(chunk) {
             self.send_overlay_message(Text::literal(
