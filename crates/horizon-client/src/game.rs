@@ -5534,6 +5534,7 @@ impl Game<'_> {
             }
         }
         self.tick_tool_swap();
+        self.web_mods_tick();
         if self.remote.is_some() {
             return self.tick_remote();
         }
@@ -6229,6 +6230,7 @@ impl Game<'_> {
         };
         self.draw_structure_marks(&mut batch);
         self.draw_overlays(&mut batch);
+        self.web_mods_draw(&mut batch);
         if self.screen != Screen::Dead {
             self.ui.death_coords = None;
         }

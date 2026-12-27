@@ -233,6 +233,9 @@ impl Game<'_> {
             }
             return Ok(());
         }
+        if self.screen == Screen::Playing && self.title.is_none() && pressed && !repeat {
+            self.web_mods_key(raw);
+        }
         if self.screen == Screen::Playing && self.replay.playing() {
             if !pressed {
                 self.keys.release(&key, source);

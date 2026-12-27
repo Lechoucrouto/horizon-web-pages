@@ -1,0 +1,16 @@
+[package]
+name = "coords-hud"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+horizon-mod = { path = "../horizon-mod" }
+
+[profile.release]
+opt-level = "s"
+strip = true
+
+[workspace]

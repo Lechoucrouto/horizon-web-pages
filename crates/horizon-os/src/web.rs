@@ -57,6 +57,12 @@ export function horizon_clipboard_set(text) {
     clipboardText = text;
     if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
 }
+export function horizon_mods_event(kind, a, b, c) {
+    return window.horizonMods ? window.horizonMods.event(kind, a, b, c) : "";
+}
+export function horizon_mods_open() {
+    if (window.horizonMods) window.horizonMods.open();
+}
 let recorder = null;
 let recordState = 0;
 let recordError = "";
@@ -279,6 +285,8 @@ extern "C" {
     fn horizon_download(name: &str, bytes: &[u8]);
     fn horizon_clipboard_image(png: &[u8]) -> bool;
     fn horizon_clipboard_get() -> String;
+    fn horizon_mods_event(kind: u32, a: f64, b: f64, c: f64) -> String;
+    fn horizon_mods_open();
     fn horizon_clipboard_set(text: &str);
     fn horizon_open_url(url: &str);
     fn horizon_utc_offset_ms() -> f64;
@@ -398,6 +406,16 @@ pub fn function_key_chords() -> bool {
 /// Hands `bytes` to the browser as a download called `name`.
 pub fn download(name: &str, bytes: &[u8]) {
     horizon_download(name, bytes);
+}
+
+/// Tells the player's mods something happened; returns what they asked for.
+pub fn mods_event(kind: u32, a: f64, b: f64, c: f64) -> String {
+    horizon_mods_event(kind, a, b, c)
+}
+
+/// Opens the mods menu (`web/mods.js`).
+pub fn open_mods() {
+    horizon_mods_open();
 }
 
 /// The clipboard's text, as of the last Ctrl+V or copy in the game.

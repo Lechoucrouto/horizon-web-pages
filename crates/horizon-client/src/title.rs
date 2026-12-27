@@ -2003,6 +2003,10 @@ impl Title {
                     button.icon = Some((icon, 15.0));
                     buttons.push(button);
                 }
+                // Player mods are a browser build feature.
+                if cfg!(target_arch = "wasm32") {
+                    buttons.push(b(4.0, 4.0, 60.0, "Mods", true, 9));
+                }
                 buttons
             }
             Mode::Select { worlds, selected } => {
@@ -3838,6 +3842,11 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             (Mode::Onboarding(_), Some(onboarding::LANGUAGE)) => Action::Language,
             (Mode::Onboarding(_), Some(onboarding::CONTINUE)) => {
                 self.onboarding_close();
+                Action::None
+            }
+            #[cfg(target_arch = "wasm32")]
+            (Mode::Main, Some(9)) => {
+                horizon_os::web::open_mods();
                 Action::None
             }
             (Mode::Main, Some(3)) => Action::Options,

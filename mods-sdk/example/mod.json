@@ -1,0 +1,10 @@
+{
+  "id": "coords-hud",
+  "name": "Coordinates HUD",
+  "version": "1.0",
+  "description": "Shows your position in the corner. H hides it.",
+  "settings": [
+    { "key": "background", "label": "Dark background", "type": "bool", "default": true },
+    { "key": "top", "label": "Distance from top", "type": "number", "default": 4, "min": 0, "max": 200 }
+  ]
+}
