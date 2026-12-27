@@ -146,6 +146,15 @@ pub struct Extras {
     pub free_camera_key: winit::keyboard::KeyCode,
     /// A key marks structures to recover the world seed from.
     pub seed_cracker: bool,
+    /// Echo Vision, Trajectory Preview and Light X-ray, with their options.
+    pub echo_vision: bool,
+    pub echo_mobs: bool,
+    pub echo_caves: bool,
+    pub trajectory: bool,
+    pub light_xray: bool,
+    pub xray_night: bool,
+    pub xray_hint: bool,
+    pub echo_key: winit::keyboard::KeyCode,
     pub seed_cracker_key: winit::keyboard::KeyCode,
     /// Outline the structures that are loaded.
     pub seed_cracker_boxes: bool,
@@ -249,6 +258,14 @@ impl Default for Extras {
             free_camera: false,
             free_camera_key: winit::keyboard::KeyCode::KeyV,
             seed_cracker: false,
+            echo_vision: false,
+            echo_mobs: true,
+            echo_caves: true,
+            trajectory: false,
+            light_xray: false,
+            xray_night: true,
+            xray_hint: true,
+            echo_key: winit::keyboard::KeyCode::KeyR,
             seed_cracker_key: winit::keyboard::KeyCode::KeyK,
             seed_cracker_boxes: true,
             seed_cracker_skip_marked: false,
@@ -367,6 +384,18 @@ impl Extras {
                     e.seed_cracker_skip_marked = flag(e.seed_cracker_skip_marked)
                 }
                 "seedCrackerBoxes" => e.seed_cracker_boxes = flag(e.seed_cracker_boxes),
+                "echoVision" => e.echo_vision = flag(e.echo_vision),
+                "echoMobs" => e.echo_mobs = flag(e.echo_mobs),
+                "echoCaves" => e.echo_caves = flag(e.echo_caves),
+                "trajectory" => e.trajectory = flag(e.trajectory),
+                "lightXray" => e.light_xray = flag(e.light_xray),
+                "xrayNight" => e.xray_night = flag(e.xray_night),
+                "xrayHint" => e.xray_hint = flag(e.xray_hint),
+                "echoKey" => {
+                    if let Some(key) = horizon_client_input::keybinds::key_code(value) {
+                        e.echo_key = key;
+                    }
+                }
                 "seedCracker" => e.seed_cracker = flag(e.seed_cracker),
                 "seedCrackerKey" => {
                     if let Some(key) = horizon_client_input::keybinds::key_code(value) {
@@ -481,6 +510,13 @@ impl Extras {
             ("toolSwap", self.tool_swap),
             ("freeCamera", self.free_camera),
             ("seedCracker", self.seed_cracker),
+            ("echoVision", self.echo_vision),
+            ("echoMobs", self.echo_mobs),
+            ("echoCaves", self.echo_caves),
+            ("trajectory", self.trajectory),
+            ("lightXray", self.light_xray),
+            ("xrayNight", self.xray_night),
+            ("xrayHint", self.xray_hint),
             ("seedCrackerBoxes", self.seed_cracker_boxes),
             ("seedCrackerSkipMarked", self.seed_cracker_skip_marked),
             ("toolSwapBlocks", self.tool_swap_blocks),
@@ -496,6 +532,9 @@ impl Extras {
         }
         if let Some(key) = horizon_client_input::keybinds::key_name(self.seed_cracker_key) {
             text.push_str(&format!("seedCrackerKey:{key}\n"));
+        }
+        if let Some(key) = horizon_client_input::keybinds::key_name(self.echo_key) {
+            text.push_str(&format!("echoKey:{key}\n"));
         }
         self.pvp.serialize(&mut text);
         text

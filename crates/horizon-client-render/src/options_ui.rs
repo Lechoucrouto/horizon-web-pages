@@ -4183,6 +4183,10 @@ impl OptionsUi {
             let outputs = shell.wheel(s, size, cursor, amount);
             return self.shell_events(s, outputs);
         }
+        if self.page() == Page::Tweaks {
+            self.tweaks.wheel(amount);
+            return Vec::new();
+        }
         if self.page() == Page::Studio {
             self.studio.wheel(amount);
             return Vec::new();
@@ -4453,6 +4457,10 @@ impl OptionsUi {
     /// Typed text (the language search box).
     pub fn type_text(&mut self, atlas: &HudAtlas, text: &str) {
         if self.resource_error.is_some() {
+            return;
+        }
+        if self.page() == Page::Tweaks {
+            self.tweaks.type_text(text);
             return;
         }
         if self.page() == Page::Packs

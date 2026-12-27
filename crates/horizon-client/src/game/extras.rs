@@ -11,6 +11,7 @@ pub(in crate::game) mod pvp;
 mod reconnect;
 mod free_camera;
 pub(in crate::game) mod seed_cracker;
+pub(in crate::game) mod overlays;
 mod sorting;
 pub(in crate::game) mod structure_marks;
 mod tool_swap;

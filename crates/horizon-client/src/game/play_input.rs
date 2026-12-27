@@ -223,6 +223,16 @@ impl Game<'_> {
             }
             return Ok(());
         }
+        if self.screen == Screen::Playing
+            && self.title.is_none()
+            && self.settings.extras.echo_vision
+            && raw == self.settings.extras.echo_key
+        {
+            if pressed && !repeat {
+                self.echo_pulse();
+            }
+            return Ok(());
+        }
         if self.screen == Screen::Playing && self.replay.playing() {
             if !pressed {
                 self.keys.release(&key, source);
