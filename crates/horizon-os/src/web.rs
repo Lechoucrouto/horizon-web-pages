@@ -150,10 +150,30 @@ let lostLock = false;
 // lock lost right after it must not count as a second Escape: closing a menu
 // with Escape would otherwise open the pause screen too.
 let escapeSeen = -Infinity;
+// A lock asked while Escape is held is let go again by the same press, so it
+// is asked when the key comes up.
+let escapeDown = false;
 if (typeof window !== "undefined") {
     window.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") escapeSeen = performance.now();
+        if (e.key === "Escape") {
+            escapeSeen = performance.now();
+            escapeDown = true;
+        }
     }, true);
+    window.addEventListener("keyup", (e) => {
+        if (e.key !== "Escape") return;
+        escapeSeen = performance.now();
+        escapeDown = false;
+        // After the browser has finished with the key, and once more in case
+        // the game closes its screen a frame later.
+        for (const delay of [30, 200]) {
+            setTimeout(() => {
+                const canvas = document.querySelector("canvas");
+                if (wantLock && canvas && document.pointerLockElement !== canvas) lock(canvas);
+            }, delay);
+        }
+    }, true);
+    window.addEventListener("blur", () => { escapeDown = false; });
 }
 let hooked = null;
 export function horizon_pointer_lock_lost() {
@@ -218,7 +238,7 @@ export function horizon_pointer_lock(want) {
         }, true);
     }
     if (want) {
-        if (document.pointerLockElement !== canvas) lock(canvas);
+        if (document.pointerLockElement !== canvas && !escapeDown) lock(canvas);
     } else if (document.pointerLockElement) {
         document.exitPointerLock();
     }
