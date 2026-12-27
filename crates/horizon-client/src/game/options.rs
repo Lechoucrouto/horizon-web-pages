@@ -179,6 +179,8 @@ impl Game<'_> {
     }
     pub(super) fn draw_options(&mut self, batch: &mut HudBatch) {
         let vanilla = self.vanilla_root();
+        self.ui.options.on_server =
+            self.title.is_none() && self.remote.is_some() && self.integrated.is_none();
         super::packs::poll_uploaded_pack(&mut self.ui.options, &vanilla, &self.server_packs.active);
         self.watch_pack_folder();
         let context = self.controller_settings_context();

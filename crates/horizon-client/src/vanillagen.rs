@@ -127,6 +127,10 @@ fn add_default_block_entities(kinds: &[Option<&str>], out: &mut Chunk, raw: &mut
     }
 }
 
+/// Start chunks `/locate structure` passes over: Seed Cracker's marks, set by
+/// the player's game for the built-in server, which shares its memory.
+pub static LOCATE_SKIP: std::sync::Mutex<Vec<(i32, i32)>> = std::sync::Mutex::new(Vec::new());
+
 impl VanillaTerrain {
     /// A mod's sign takes its template's block entity, whatever its name: a
     /// feature that places one leaves it with text to edit.
@@ -534,7 +538,15 @@ impl VanillaTerrain {
         from: [i32; 3],
         radius: i32,
     ) -> Option<(String, [i32; 3])> {
-        self.generator.worker().locate(names, from, radius)
+        let skip = LOCATE_SKIP
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        self.generator
+            .worker()
+            .locate_skipping(names, from, radius, &|_, chunk| {
+                skip.contains(&(chunk.x, chunk.z))
+            })
     }
     /// The chunks an older version saved, which new chunks blend with
     /// (`Blender.of`).

@@ -63,7 +63,7 @@ fn key_label(key: winit::keyboard::KeyCode) -> String {
 }
 
 /// The buttons of tweak `tweak`'s Config menu.
-fn option_labels(e: &Extras, tweak: usize) -> Vec<String> {
+fn option_labels(e: &Extras, tweak: usize, on_server: bool) -> Vec<String> {
     let on = |b: bool| if b { "ON" } else { "OFF" };
     match tweak {
         0 => vec![
@@ -98,13 +98,26 @@ fn option_labels(e: &Extras, tweak: usize) -> Vec<String> {
             ),
         ],
         3 => vec![key_label(e.free_camera_key)],
-        4 => vec![
-            key_label(e.seed_cracker_key),
-            format!(
-                "Show structures: {}",
-                if e.seed_cracker_boxes { "ON" } else { "OFF" }
-            ),
-        ],
+        4 => {
+            let mut list = vec![
+                key_label(e.seed_cracker_key),
+                format!(
+                    "Show structures: {}",
+                    if e.seed_cracker_boxes { "ON" } else { "OFF" }
+                ),
+            ];
+            if !on_server {
+                list.push(format!(
+                    "Locate skips marked: {}",
+                    if e.seed_cracker_skip_marked {
+                        "ON"
+                    } else {
+                        "OFF"
+                    }
+                ));
+            }
+            list
+        }
         _ => Vec::new(),
     }
 }
@@ -119,6 +132,8 @@ fn option_box((w, h): (i32, i32), i: usize) -> (i32, i32, i32, i32) {
 
 #[derive(Default)]
 pub struct TweaksScreen {
+    /// Playing on a server: the singleplayer-only options are hidden.
+    pub on_server: bool,
     selected: Option<usize>,
     /// The next key press becomes the Free Camera key.
     listening: bool,
@@ -181,7 +196,7 @@ impl TweaksScreen {
         let Some(tweak) = self.selected else {
             return Click::Nothing;
         };
-        let Some(i) = (0..option_labels(e, tweak).len()).find(|&i| {
+        let Some(i) = (0..option_labels(e, tweak, self.on_server).len()).find(|&i| {
             let (x, y, w, h) = option_box(size, i);
             d::inside(at, x, y, w, h)
         }) else {
@@ -190,6 +205,10 @@ impl TweaksScreen {
         let flip = |b: &mut bool| *b = !*b;
         if tweak == 4 && i == 1 {
             e.seed_cracker_boxes = !e.seed_cracker_boxes;
+            return Click::Changed;
+        }
+        if tweak == 4 && i == 2 {
+            e.seed_cracker_skip_marked = !e.seed_cracker_skip_marked;
             return Click::Changed;
         }
         if tweak >= 3 {
@@ -312,7 +331,7 @@ impl TweaksScreen {
                         true,
                     );
                 }
-                let options = option_labels(e, self.selected.unwrap_or(0));
+                let options = option_labels(e, self.selected.unwrap_or(0), self.on_server);
                 for (i, label) in options.iter().enumerate() {
                     let (x, y, w, h) = option_box(size, i);
                     let hover = d::inside(mouse, x, y, w, h);

@@ -90,6 +90,24 @@ impl Game<'_> {
 
     /// Once per frame: reports a finished search.
     pub(in crate::game) fn seed_cracker_poll(&mut self) {
+        let extras = &self.settings.extras;
+        let cracker = &self.tweaks.cracker;
+        let skip = extras.seed_cracker
+            && extras.seed_cracker_skip_marked
+            && self.integrated.is_some()
+            && self
+                .remote
+                .as_ref()
+                .is_some_and(|r| r.hashed_seed == cracker.world);
+        let marked = if skip {
+            cracker.seen.iter().map(|s| s.chunk).collect()
+        } else {
+            Vec::new()
+        };
+        *horizon_client::vanillagen::LOCATE_SKIP
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = marked;
+
         let Some(running) = &self.tweaks.cracker.running else {
             return;
         };

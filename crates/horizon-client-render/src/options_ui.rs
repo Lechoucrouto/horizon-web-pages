@@ -1565,6 +1565,8 @@ pub struct OptionsUi {
     pub pack_selection: Vec<String>,
     /// The Tweaks page's picked entry.
     tweaks: crate::tweaks_screen::TweaksScreen,
+    /// Set by the game: it is connected to a server, not its own world.
+    pub on_server: bool,
     /// The open pack screen, made at its first frame.
     pub pack_screen: Option<crate::pack_screen::PackScreen>,
     /// The Packs page is Create World's Data Packs screen on this folder.
@@ -1669,6 +1671,7 @@ impl Default for OptionsUi {
             pack_infos: Vec::new(),
             pack_selection: Vec::new(),
             tweaks: Default::default(),
+            on_server: false,
             pack_screen: None,
             data_pack_dir: None,
             data_pack_resources: Default::default(),
@@ -3438,6 +3441,7 @@ impl OptionsUi {
             return;
         }
         if self.page() == Page::Tweaks {
+            self.tweaks.on_server = self.on_server;
             ui::menu_background(batch, atlas, 0.0, 0.0, w, h, self.in_world);
             let m = crate::screen_draw::Measure(&atlas.font);
             let draws = self.tweaks.draw(

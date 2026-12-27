@@ -149,6 +149,8 @@ pub struct Extras {
     pub seed_cracker_key: winit::keyboard::KeyCode,
     /// Outline the structures that are loaded.
     pub seed_cracker_boxes: bool,
+    /// Singleplayer: `/locate structure` passes over marked structures.
+    pub seed_cracker_skip_marked: bool,
     /// The same for a stack of blocks that runs out.
     pub tool_swap_blocks: bool,
     /// Swap a tool out just before it breaks.
@@ -249,6 +251,7 @@ impl Default for Extras {
             seed_cracker: false,
             seed_cracker_key: winit::keyboard::KeyCode::KeyK,
             seed_cracker_boxes: true,
+            seed_cracker_skip_marked: false,
             tool_swap_blocks: true,
             tool_swap_early: false,
             tool_swap_any_material: false,
@@ -360,6 +363,9 @@ impl Extras {
                 "toolSwapAnyMaterial" => e.tool_swap_any_material = flag(e.tool_swap_any_material),
                 "toolSwapBestFirst" => e.tool_swap_best_first = flag(e.tool_swap_best_first),
                 "freeCamera" => e.free_camera = flag(e.free_camera),
+                "seedCrackerSkipMarked" => {
+                    e.seed_cracker_skip_marked = flag(e.seed_cracker_skip_marked)
+                }
                 "seedCrackerBoxes" => e.seed_cracker_boxes = flag(e.seed_cracker_boxes),
                 "seedCracker" => e.seed_cracker = flag(e.seed_cracker),
                 "seedCrackerKey" => {
@@ -476,6 +482,7 @@ impl Extras {
             ("freeCamera", self.free_camera),
             ("seedCracker", self.seed_cracker),
             ("seedCrackerBoxes", self.seed_cracker_boxes),
+            ("seedCrackerSkipMarked", self.seed_cracker_skip_marked),
             ("toolSwapBlocks", self.tool_swap_blocks),
             ("toolSwapEarly", self.tool_swap_early),
             ("toolSwapAnyMaterial", self.tool_swap_any_material),
