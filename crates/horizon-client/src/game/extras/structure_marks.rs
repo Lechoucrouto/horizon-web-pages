@@ -2,7 +2,10 @@
 //! they're recognised from their blocks in loaded chunks and outlined on the
 //! HUD, which puts the outline through walls.
 use crate::game::{Game, Screen};
-use horizon_client::{hud::HudBatch, text::Text};
+use horizon_client::{
+    hud::{HudBatch, rgba},
+    text::Text,
+};
 use horizon_world::registry::BlockStateId;
 use std::collections::{HashMap, HashSet};
 
@@ -126,9 +129,9 @@ impl Game<'_> {
         };
         for (&chunk, &(salt, y)) in &self.tweaks.marks.found {
             let color = if self.seed_cracker_has(chunk, salt) {
-                0xFF55_FF55
+                rgba(85, 255, 85, 255)
             } else {
-                0xFF55_FFFF
+                rgba(85, 255, 255, 255)
             };
             let (x, z) = (f64::from(chunk.0 * 16), f64::from(chunk.1 * 16));
             // The outline follows the player's height, so it can be walked to.

@@ -46,7 +46,7 @@ const TWEAKS: [Tweak; 8] = [
     Tweak {
         title: "Echo Vision",
         subtitle: "Sonar for caves and mobs",
-        description: "Press the key to send a pulse that briefly reveals dark cave floors and mobs through walls.",
+        description: "Press the key to send a scanning wave that reveals terrain, hidden caves and mobs through walls.",
     },
     Tweak {
         title: "Trajectory Preview",

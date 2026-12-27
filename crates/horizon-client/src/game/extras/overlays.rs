@@ -1,8 +1,9 @@
 //! The tweaks that draw over the world: Echo Vision, Trajectory Preview and
 //! Light X-ray. Each is projected onto the HUD, so it shows through walls.
 use crate::game::{Game, Screen};
-use horizon_client::hud::HudBatch;
-use horizon_core::geometry::{Axis, Vec3};
+use horizon_client::gfx::echo::{Pulse as EchoPulse, VOLUME};
+use horizon_client::hud::{HudBatch, rgba};
+use horizon_core::geometry::{Aabb, Axis, Vec3};
 use horizon_os::time::Instant;
 
 /// How far a pulse reaches, in blocks, and how fast.
@@ -24,70 +25,126 @@ pub(in crate::game) struct Overlays {
 struct Pulse {
     started: Instant,
     from: [f64; 3],
-    caves: Vec<[f64; 3]>,
+    corner: [i32; 3],
 }
 
 impl Game<'_> {
-    /// Sends out an Echo Vision pulse, noting the cave floors around.
+    /// Sends out an Echo Vision pulse, with the blocks around for its shader.
     pub(in crate::game) fn echo_pulse(&mut self) {
         let Some(p) = self.player.as_ref().map(|p| p.position) else {
             return;
         };
-        let mut caves = Vec::new();
+        let [w, h, d] = VOLUME.map(|v| v as i32);
+        let corner = [
+            p.x.floor() as i32 - w / 2,
+            p.y.floor() as i32 - h * 2 / 3,
+            p.z.floor() as i32 - d / 2,
+        ];
+        let mut cells = Vec::new();
         if self.settings.extras.echo_caves {
-            let (px, py, pz) = (p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
-            let range = ECHO_RANGE as i32;
-            // Every other column: enough to show a cave's shape.
-            for x in (px - range..=px + range).step_by(2) {
-                for z in (pz - range..=pz + range).step_by(2) {
-                    for y in py - 24..py + 12 {
-                        let air = |y| self.world.is_air(self.world.block(x, y, z));
-                        // A floor under air that no sky light reaches.
-                        if self.world.loaded(x, z)
-                            && air(y)
-                            && !air(y - 1)
-                            && self.world.light(x, y, z) >> 4 == 0
-                        {
-                            caves.push([f64::from(x) + 0.5, f64::from(y), f64::from(z) + 0.5]);
-                        }
+            cells.reserve((w * h * d) as usize);
+            for z in corner[2]..corner[2] + d {
+                for y in corner[1]..corner[1] + h {
+                    for x in corner[0]..corner[0] + w {
+                        // 1 rock, 2 air no sky light reaches, 0 other air.
+                        cells.push(if !self.world.is_air(self.world.block(x, y, z)) {
+                            1
+                        } else if self.world.loaded(x, z) && self.world.light(x, y, z) >> 4 == 0 {
+                            2
+                        } else {
+                            0
+                        });
                     }
                 }
             }
         }
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_echo_cells(cells);
+        }
         self.tweaks.overlays.pulse = Some(Pulse {
             started: Instant::now(),
-            from: [p.x, p.y, p.z],
-            caves,
+            from: [p.x, p.y + 1.0, p.z],
+            corner,
         });
     }
 
+    /// Hands the renderer the pulse in progress, if any.
+    fn update_echo(&mut self) {
+        let mut shown = None;
+        if self.settings.extras.echo_vision
+            && self.screen != Screen::Dead
+            && let Some(pulse) = &self.tweaks.overlays.pulse
+        {
+            let seconds = pulse.started.elapsed().as_secs_f64();
+            if seconds < ECHO_RANGE / ECHO_SPEED + ECHO_GLOW {
+                let boxes = self
+                    .mobs
+                    .iter()
+                    .filter(|m| !m.removed && self.settings.extras.echo_mobs)
+                    .filter(|m| {
+                        let (dx, dz) = (m.position.x - pulse.from[0], m.position.z - pulse.from[2]);
+                        dx * dx + dz * dz < ECHO_RANGE * ECHO_RANGE
+                    })
+                    .map(|m| {
+                        let b = m.bounds();
+                        let corner = |f: fn(_, Axis) -> f64| {
+                            glam::DVec3::new(f(b, Axis::X), f(b, Axis::Y), f(b, Axis::Z))
+                        };
+                        (corner(Aabb::min), corner(Aabb::max))
+                    })
+                    .collect();
+                shown = Some(EchoPulse {
+                    origin: pulse.from.into(),
+                    seconds: seconds as f32,
+                    radius: (seconds * ECHO_SPEED).min(ECHO_RANGE) as f32,
+                    range: ECHO_RANGE as f32,
+                    speed: ECHO_SPEED as f32,
+                    corner: glam::IVec3::from(pulse.corner).as_dvec3(),
+                    boxes,
+                });
+            }
+        }
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_echo(shown);
+        }
+    }
+
     pub(in crate::game) fn draw_overlays(&mut self, batch: &mut HudBatch) {
+        self.update_echo();
         if self.screen != Screen::Playing || self.player.is_none() {
             return;
         }
         if self.settings.extras.light_xray {
             self.draw_light_xray(batch);
         }
-        if self.settings.extras.echo_vision {
-            self.draw_echo(batch);
-        }
         if self.settings.extras.trajectory && !self.tweaks.free_camera {
             self.draw_trajectory(batch);
         }
     }
 
-    fn dot(&self, batch: &mut HudBatch, at: [f64; 3], size: f32, color: u32) {
-        if let Some([x, y]) = self.native_project(at) {
-            let half = size / 2.0;
-            batch.fill(&self.gui.atlas, x - half, y - half, size, size, color);
-        }
-    }
-
+    /// A solid line in the world, cut into parts so one behind the camera
+    /// doesn't lose the rest.
     fn line(&self, batch: &mut HudBatch, a: [f64; 3], b: [f64; 3], color: u32) {
-        for step in 0..=12 {
-            let t = f64::from(step) / 12.0;
-            let at = std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t);
-            self.dot(batch, at, 1.5, color);
+        let point = |i: u32| -> [f64; 3] {
+            std::array::from_fn(|k| a[k] + (b[k] - a[k]) * f64::from(i) / 4.0)
+        };
+        for part in 0..4 {
+            let (Some([x0, y0]), Some([x1, y1])) = (
+                self.native_project(point(part)),
+                self.native_project(point(part + 1)),
+            ) else {
+                continue;
+            };
+            let steps = (x1 - x0)
+                .abs()
+                .max((y1 - y0).abs())
+                .ceil()
+                .clamp(1.0, 160.0);
+            for i in 0..=steps as u32 {
+                let t = i as f32 / steps;
+                let (x, y) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+                batch.fill(&self.gui.atlas, x - 0.5, y - 0.5, 1.0, 1.0, color);
+            }
         }
     }
 
@@ -99,62 +156,6 @@ impl Game<'_> {
             for axis in [1, 2, 4] {
                 if n & axis == 0 {
                     self.line(batch, corner(n), corner(n | axis), color);
-                }
-            }
-        }
-    }
-
-    fn draw_echo(&self, batch: &mut HudBatch) {
-        let Some(pulse) = &self.tweaks.overlays.pulse else {
-            return;
-        };
-        let time = pulse.started.elapsed().as_secs_f64();
-        if time > ECHO_RANGE / ECHO_SPEED + ECHO_GLOW {
-            return;
-        }
-        let radius = (time * ECHO_SPEED).min(ECHO_RANGE);
-        // Alpha for something `d` blocks from the pulse, once reached.
-        let glow = |d: f64| {
-            let since = time - d / ECHO_SPEED;
-            (d <= radius && since < ECHO_GLOW).then(|| ((1.0 - since / ECHO_GLOW) * 255.0) as u32)
-        };
-        let from = pulse.from;
-        let distance = |at: [f64; 3]| {
-            (0..3)
-                .map(|i| (at[i] - from[i]).powi(2))
-                .sum::<f64>()
-                .sqrt()
-        };
-        // The wave itself: a ring along the ground.
-        if time * ECHO_SPEED < ECHO_RANGE {
-            for i in 0..180 {
-                let angle = f64::from(i) * std::f64::consts::TAU / 180.0;
-                let at = [
-                    from[0] + angle.cos() * radius,
-                    from[1] + 0.2,
-                    from[2] + angle.sin() * radius,
-                ];
-                self.dot(batch, at, 2.0, 0xC055_FFFF);
-            }
-        }
-        for &at in &pulse.caves {
-            if let Some(alpha) = glow(distance(at)) {
-                self.dot(batch, at, 1.5, alpha << 24 | 0x0033_99FF);
-            }
-        }
-        if self.settings.extras.echo_mobs {
-            for mob in &self.mobs {
-                let at = [mob.position.x, mob.position.y, mob.position.z];
-                if !mob.removed
-                    && let Some(alpha) = glow(distance(at))
-                {
-                    let b = mob.bounds();
-                    self.outline(
-                        batch,
-                        [b.min(Axis::X), b.min(Axis::Y), b.min(Axis::Z)],
-                        [b.max(Axis::X), b.max(Axis::Y), b.max(Axis::Z)],
-                        alpha << 24 | 0x00FF_5555,
-                    );
                 }
             }
         }
@@ -272,10 +273,14 @@ impl Game<'_> {
             at = next;
         }
         for pair in path.windows(2).skip(1) {
-            self.line(batch, pair[0], pair[1], 0xE0FF_FFFF);
+            self.line(batch, pair[0], pair[1], rgba(255, 255, 255, 230));
         }
         if let Some((lo, hi, entity)) = hit {
-            let color = if entity { 0xFFFF_5555 } else { 0xFF55_FF55 };
+            let color = if entity {
+                rgba(255, 85, 85, 255)
+            } else {
+                rgba(85, 255, 85, 255)
+            };
             self.outline(batch, lo, hi, color);
         }
     }
@@ -354,7 +359,11 @@ impl Game<'_> {
         for &([x, y, z], always) in &self.tweaks.overlays.dark {
             let (x, y, z) = (f64::from(x), f64::from(y) + 0.02, f64::from(z));
             // Red: now. Yellow: only once the sky darkens.
-            let color = if always { 0xFFFF_4040 } else { 0xC0FF_D040 };
+            let color = if always {
+                rgba(255, 45, 45, 255)
+            } else {
+                rgba(255, 215, 40, 220)
+            };
             self.line(batch, [x + 0.3, y, z + 0.3], [x + 0.7, y, z + 0.7], color);
             self.line(batch, [x + 0.7, y, z + 0.3], [x + 0.3, y, z + 0.7], color);
         }
@@ -364,7 +373,7 @@ impl Game<'_> {
                 batch,
                 [x + 0.35, y, z + 0.35],
                 [x + 0.65, y + 0.7, z + 0.65],
-                0xFF55_FF55,
+                rgba(85, 255, 85, 255),
             );
         }
     }

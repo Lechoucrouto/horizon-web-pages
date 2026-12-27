@@ -363,6 +363,7 @@ mod wgsl_prefix;
 mod world_handover;
 mod world_post;
 pub mod world_primitives;
+pub mod echo;
 mod world_warp;
 use off_page::move_off_page;
 
@@ -1197,6 +1198,8 @@ pub struct Renderer {
     translucent: wgpu::RenderPipeline,
     /// A native mod's world warp (`world_warp`): nothing made until a mod gives one.
     world_warps: world_warp::WorldWarps,
+    /// The Echo Vision tweak's pass.
+    echo: echo::EchoPass,
     /// Flat section draws (`flat`), where multi-draw is emulated.
     flat: Option<flat::Flat>,
     /// Sections upload their solid quads in the compact layout (`mesher::packed`): the solid
@@ -4744,6 +4747,7 @@ impl Renderer {
             solid_cutout,
             translucent,
             world_warps,
+            echo: Default::default(),
             flat_on: flat.is_some(),
             packed_quads,
             packed_on: packed_wanted(),
@@ -7488,6 +7492,14 @@ impl Renderer {
             );
         }
     }
+    /// Echo Vision's pulse for the frames to come, `None` when over.
+    pub fn set_echo(&mut self, pulse: Option<echo::Pulse>) {
+        self.echo.pulse = pulse;
+    }
+    /// The voxel volume a new pulse marches through.
+    pub fn set_echo_cells(&mut self, cells: Vec<u8>) {
+        self.echo.set_cells(cells);
+    }
     pub fn render(&mut self, frame: &Frame) -> Result<bool> {
         // A lost device cannot accept uploads either. Leave recovery to the
         // owner instead of submitting atlas patches to the invalid device.
@@ -9573,6 +9585,7 @@ impl Renderer {
         // after the world pass, as `GameRenderer.render` hands them the main target's.
         let post_reads_depth = !frame.title && !frame.post_effects.effects.is_empty();
         let keep_depth = pack_reads_world
+            || self.echo.pulse.is_some()
             || post_reads_depth
             || (taa && self.world_post.taa)
             || oit_on
@@ -9641,6 +9654,8 @@ impl Renderer {
         // `native_world_drawn`): one render pass fewer, ~10 µs of wgpu's encoding a frame.
         let hand_in_world = (frame.hand.len() / 4) > 0
             && !pack_draws_hand
+            // Echo Vision reads the world's depth before the hand resets it.
+            && self.echo.pulse.is_none()
             && scaled.is_none()
             && self.hdr.is_none()
             // Frame generation draws the hand over the real and the made frame after the world.
@@ -11184,6 +11199,15 @@ impl Renderer {
                 Some((_, depth)) => (depth, self.world_post.size().unwrap_or(size)),
                 None => (&self.depth, size),
             };
+            self.echo.draw(
+                &self.device,
+                &self.queue,
+                &mut encoder,
+                (&view_target, self.output.frame.format, size),
+                (depth, depth_size),
+                jittered,
+                frame.camera,
+            );
             native_render::native_world_drawn(&mut native_render::WorldDrawn {
                 device: &self.device,
                 queue: &self.queue,
