@@ -17,7 +17,10 @@ const SIZE: vec3<i32> = vec3<i32>(64, 48, 64);
 const GLOW: f32 = 3.0;
 const CYAN: vec3<f32> = vec3<f32>(0.1, 0.9, 1.0);
 const DEEP: vec3<f32> = vec3<f32>(0.25, 0.3, 1.0);
-const RED: vec3<f32> = vec3<f32>(1.0, 0.22, 0.18);
+const RED: vec3<f32> = vec3<f32>(1.0, 0.08, 0.3);
+// Caves are warm, to stand apart from the wave.
+const AMBER: vec3<f32> = vec3<f32>(1.0, 0.68, 0.08);
+const EMBER: vec3<f32> = vec3<f32>(1.0, 0.32, 0.02);
 
 @vertex
 fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -145,7 +148,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                     let side = min(face, 1.0 - face);
                     let line = 1.0 - smoothstep(0.02, 0.07, min(side.x, side.y));
                     let facing = select(0.6, 1.0, axis == 1);
-                    let tint = mix(DEEP, CYAN, clamp((at.y + 8.0) / 16.0, 0.0, 1.0));
+                    let tint = mix(EMBER, AMBER, clamp((at.y + 8.0) / 16.0, 0.0, 1.0));
                     light += tint * (0.10 * facing + 0.28 * line) * fade / f32(layers + 1);
                     layers++;
                     if (layers >= 3) { break; }
