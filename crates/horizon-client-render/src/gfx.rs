@@ -364,6 +364,7 @@ mod world_handover;
 mod world_post;
 pub mod world_primitives;
 pub mod echo;
+pub mod effect;
 mod world_warp;
 use off_page::move_off_page;
 
@@ -1200,6 +1201,8 @@ pub struct Renderer {
     world_warps: world_warp::WorldWarps,
     /// The Echo Vision tweak's pass.
     echo: echo::EchoPass,
+    /// A mod's own full-screen shader.
+    effect: effect::EffectPass,
     /// Flat section draws (`flat`), where multi-draw is emulated.
     flat: Option<flat::Flat>,
     /// Sections upload their solid quads in the compact layout (`mesher::packed`): the solid
@@ -4748,6 +4751,7 @@ impl Renderer {
             translucent,
             world_warps,
             echo: Default::default(),
+            effect: Default::default(),
             flat_on: flat.is_some(),
             packed_quads,
             packed_on: packed_wanted(),
@@ -7496,6 +7500,10 @@ impl Renderer {
     pub fn set_echo(&mut self, pulse: Option<echo::Pulse>) {
         self.echo.pulse = pulse;
     }
+    /// A mod's full-screen shader for the frames to come.
+    pub fn set_scene_effect(&mut self, effect: Option<effect::SceneEffect>) {
+        self.effect.effect = effect;
+    }
     /// The voxel volume a new pulse marches through.
     pub fn set_echo_cells(&mut self, cells: Vec<u8>) {
         self.echo.set_cells(cells);
@@ -9586,6 +9594,7 @@ impl Renderer {
         let post_reads_depth = !frame.title && !frame.post_effects.effects.is_empty();
         let keep_depth = pack_reads_world
             || self.echo.pulse.is_some()
+            || self.effect.effect.is_some()
             || post_reads_depth
             || (taa && self.world_post.taa)
             || oit_on
@@ -9656,6 +9665,7 @@ impl Renderer {
             && !pack_draws_hand
             // Echo Vision reads the world's depth before the hand resets it.
             && self.echo.pulse.is_none()
+            && self.effect.effect.is_none()
             && scaled.is_none()
             && self.hdr.is_none()
             // Frame generation draws the hand over the real and the made frame after the world.
@@ -11200,6 +11210,15 @@ impl Renderer {
                 None => (&self.depth, size),
             };
             self.echo.draw(
+                &self.device,
+                &self.queue,
+                &mut encoder,
+                (&view_target, self.output.frame.format, size),
+                (depth, depth_size),
+                jittered,
+                frame.camera,
+            );
+            self.effect.draw(
                 &self.device,
                 &self.queue,
                 &mut encoder,
